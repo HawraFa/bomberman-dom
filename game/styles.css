@@ -1,13 +1,39 @@
 /* Basic styles for Bomberman DOM */
 :root{
   --bg:#0c0f14; --fg:#e5e7eb; --accent:#22c55e; --danger:#ef4444; --muted:#94a3b8;
-  --tile: 40px;
+  --tile: 40px; /* will be overridden responsively */
+  --cardPad: clamp(8px, 2vw, 20px);
+  --gap: 16px;
+  --hudW: 300px;
 }
+/* Bioluminescent aura */
+.player .aura{ position:absolute; inset:-6%; z-index: 0; pointer-events:none; filter: blur(6px) saturate(1.2); opacity: 0.75; }
+.player .aura::before,
+.player .aura::after{ content:""; position:absolute; inset:0; border-radius: 16px; }
+/* Base pulsing glow colored per player via --glow */
+.player .aura::before{
+  background: radial-gradient(60% 60% at 50% 55%, color-mix(in oklab, var(--glow) 40%, transparent) 20%, transparent 70%);
+  animation: aura-pulse 2.6s ease-in-out infinite;
+}
+/* Shimmering alien energy (slow spin) */
+.player .aura::after{
+  background: conic-gradient(from 0deg, rgba(255,255,255,0.10), rgba(255,255,255,0.0) 20%, rgba(255,255,255,0.08) 40%, rgba(255,255,255,0.0) 60%, rgba(255,255,255,0.10) 80%, rgba(255,255,255,0.0));
+  -webkit-mask: radial-gradient(70% 70% at 50% 55%, #000 45%, transparent 70%);
+  mask: radial-gradient(70% 70% at 50% 55%, #000 45%, transparent 70%);
+  mix-blend-mode: screen;
+  opacity: .5;
+  animation: aura-spin 7s linear infinite;
+}
+@keyframes aura-pulse{ 0%,100%{ opacity:.6; transform: scale(0.98); } 50%{ opacity:.9; transform: scale(1.04); } }
+@keyframes aura-spin{ from{ transform: rotate(0deg); } to{ transform: rotate(360deg); } }
 *{ box-sizing: border-box; }
-html, body{ height:100%; }
+html, body{ height:100%; overflow:hidden; }
 body{ margin:0; font-family: system-ui, Segoe UI, Roboto, Arial, sans-serif; background: var(--bg); color:var(--fg); }
-#app{ min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
-.card{ background:#111827; border:1px solid #1f2937; border-radius:10px; padding:20px; width: min(100%, 1000px); box-shadow: 0 10px 30px rgba(0,0,0,0.35); }
+/* Live wallpaper background layer */
+#live-bg{ position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+/* Ensure app renders above the background */
+#app{ position: relative; z-index: 1; min-height:100vh; display:flex; align-items:center; justify-content:center; padding: var(--cardPad); }
+.card{ background:#111827; border:1px solid #1f2937; border-radius:10px; padding:20px; width: min(100%, 1280px); box-shadow: 0 10px 30px rgba(0,0,0,0.35); }
 .row{ display:flex; gap:16px; align-items:center; }
 .col{ display:flex; flex-direction:column; gap:10px; }
 input, button{ font-size:16px; padding:10px 14px; border-radius:8px; border:1px solid #374151; background:#0b1220; color:var(--fg); }
@@ -26,23 +52,474 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 .msg.me{ justify-content: flex-end; }
 
 /* Game */
-.game-wrap{ display:flex; gap: 16px; align-items:flex-start; }
+.game-wrap{ display:flex; gap: var(--gap); align-items:flex-start; flex-wrap: wrap; justify-content:center; }
 .grid{ display:grid; grid-template-columns: repeat(var(--cols), var(--tile)); grid-template-rows: repeat(var(--rows), var(--tile)); gap:0; background:#0b0f17; position:relative; }
 .cell{ width:var(--tile); height:var(--tile); display:flex; align-items:center; justify-content:center; position:relative; transform: translateZ(0); }
 .wall{ background:#1f2937; box-shadow: inset 0 0 8px rgba(0,0,0,.65); }
 .block{ background:#334155; }
 .floor{ background:#0b0f17; }
-.player{ width: calc(var(--tile) * 0.7); height: calc(var(--tile) * 0.7); border-radius:6px; position:absolute; transition: transform 0.04s linear; will-change: transform; z-index:10; }
-.player.p1{ background:#60a5fa; }
-.player.p2{ background:#f472b6; }
-.player.p3{ background:#f59e0b; }
-.player.p4{ background:#34d399; }
-.bomb{ width: calc(var(--tile) * 0.6); height: calc(var(--tile) * 0.6); border-radius:50%; background:#0ea5e9; border:3px solid #0369a1; position:absolute; box-shadow:0 0 10px #0ea5e9; z-index:9; }
+/* Player sprite */
+.player{
+  /* Game-like sprite built with layered gradients */
+  /* Position slightly inset so it sits centered within a tile */
+  width: calc(var(--tile) * 0.78);
+  height: calc(var(--tile) * 0.92);
+  left: calc(var(--tile) * 0.11);
+  top: calc(var(--tile) * 0.00);
+  border-radius: 10px;
+  position: absolute;
+  transition: transform 0.04s linear; /* used by JS to move between tiles */
+  will-change: transform;             /* keep movement smooth */
+  z-index: 10;
+  image-rendering: pixelated;
+  /* Alien palette (used by ::after) */
+  --skin: #22c55e;
+  --skin-light: #86efac;
+  --accent: #14b8a6;   /* suit accent */
+  --accent-light: #5eead4;
+  --suit: #0ea5e9;     /* torso plate */
+  --suit-shadow:#0284c7;
+  --eye:#0b1220;
+  --eye-gloss:#ffffff;
+  --glow: #22c55e;     /* outer glow color */
+}
+.player::before{
+  /* Subtle shadow under the character */
+  content:"";
+  position:absolute; left: 10%; right:10%; bottom:-4%; height:10%;
+  background: radial-gradient(60% 60% at 50% 50%, rgba(0,0,0,0.45), transparent 70%);
+  filter: blur(2px);
+  z-index: -1;
+}
+/* Visual sprite lives in ::after so we can animate without affecting container transform */
+.player::after{
+  content:"";
+  position:absolute; inset:0; border-radius: 10px;
+  z-index: 1; /* keep body above legs */
+  background:
+    /* Antennae stalks */
+    linear-gradient(180deg, var(--skin) 0 0) 38% 4%/3% 16% no-repeat,
+    linear-gradient(180deg, var(--skin) 0 0) 62% 4%/3% 16% no-repeat,
+    /* Antennae bulbs */
+    radial-gradient(circle at 38% 3%, var(--accent-light) 0 2.2%, var(--accent) 2.3% 4.6%, transparent 4.8%),
+    radial-gradient(circle at 62% 3%, var(--accent-light) 0 2.2%, var(--accent) 2.3% 4.6%, transparent 4.8%),
+    /* Head (big alien dome) */
+    radial-gradient(80% 48% at 50% 20%, var(--skin) 40%, var(--skin-light) 41% 60%, transparent 61%),
+    /* Eye sockets */
+    radial-gradient(36% 22% at 37% 28%, var(--eye) 60%, transparent 61%),
+    radial-gradient(36% 22% at 63% 28%, var(--eye) 60%, transparent 61%),
+    /* Eye gloss */
+    radial-gradient(10% 6% at 34% 25%, var(--eye-gloss) 30%, transparent 31%),
+    radial-gradient(10% 6% at 60% 25%, var(--eye-gloss) 30%, transparent 31%),
+    /* Mouth */
+    radial-gradient(40% 8% at 50% 38%, #0f172a 50%, transparent 51%),
+    /* Torso plate */
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 66%/50% 44% no-repeat,
+    /* Arms (tentacle nubs) */
+    radial-gradient(26% 12% at 24% 64%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(26% 12% at 76% 64%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    /* Feet */
+    radial-gradient(26% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(26% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+  filter:
+    drop-shadow(0 2px 0 rgba(0,0,0,0.35))
+    drop-shadow(0 8px 14px rgba(0,0,0,0.40))
+    drop-shadow(0 0 10px var(--glow));
+  animation: idle-bounce 0.9s ease-in-out infinite alternate;
+}
+/* Add gentle alien wobble on top of idle bounce */
+.player::after{ animation-name: idle-bounce, alien-wobble; animation-duration: 0.9s, 3.4s; animation-timing-function: ease-in-out, ease-in-out; animation-iteration-count: infinite, infinite; animation-direction: alternate, alternate; }
+@keyframes alien-wobble{ from{ transform: translateY(-1px) rotate(-1.2deg); } to{ transform: translateY(1px) rotate(1.2deg); } }
+/* Eyes overlay (rendered above body, below name label) */
+.player{ --eyeX1: 44%; --eyeX2: 56%; --eyeY: 26%; }
+.player .eyes{
+  position:absolute; inset:0; z-index: 2; pointer-events:none; transform-origin: 50% 20%;
+  /* Draw sclera and pupils as layered gradients so they can be shifted via CSS vars */
+  background:
+    /* Left eye sclera */
+    radial-gradient(10% 8% at var(--eyeX1) var(--eyeY), #ffffff 60%, transparent 61%),
+    /* Right eye sclera */
+    radial-gradient(10% 8% at var(--eyeX2) var(--eyeY), #ffffff 60%, transparent 61%),
+    /* Left pupil */
+    radial-gradient(5% 4% at calc(var(--eyeX1) + 0%) var(--eyeY), #0b1220 65%, transparent 66%),
+    /* Right pupil */
+    radial-gradient(5% 4% at calc(var(--eyeX2) + 0%) var(--eyeY), #0b1220 65%, transparent 66%);
+  animation: blink 4.2s ease-in-out infinite;
+}
+/* Directional gaze: shift eye centers a bit */
+.player.dir-left{ --eyeX1: 42%; --eyeX2: 54%; }
+.player.dir-right{ --eyeX1: 46%; --eyeX2: 58%; }
+.player.dir-up{ --eyeY: 24%; }
+.player.dir-down{ --eyeY: 28%; }
+@keyframes blink{
+  0%, 5%, 100% { transform: scaleY(1); }
+  3% { transform: scaleY(0.15); }
+  60% { transform: scaleY(1); }
+  62% { transform: scaleY(0.12); }
+  64% { transform: scaleY(1); }
+}
+/* Legs (rendered as children under body) */
+.player .legs{ position:absolute; inset:0; z-index: 0; pointer-events:none; }
+.player .legs::before,
+.player .legs::after{
+  content:""; position:absolute; bottom: 2%; width: 18%; height: 26%;
+  background: linear-gradient(180deg, #0f172a, #0b1220);
+  border-radius: 40% 40% 30% 30% / 38% 38% 16% 16%;
+  box-shadow: inset 0 2px 2px rgba(255,255,255,0.05), 0 2px 0 rgba(0,0,0,0.35);
+  transform-origin: 50% 6%;
+}
+/* Default placement (facing down) */
+.player .legs::before{ left: 26%; }
+.player .legs::after{ right: 26%; }
+/* Walk cycle */
+@keyframes leg-swing{ from{ transform: rotate(-16deg); } to{ transform: rotate(16deg); } }
+.player.moving .legs::before{ animation: leg-swing .35s ease-in-out infinite alternate; }
+.player.moving .legs::after{ animation: leg-swing .35s ease-in-out infinite alternate-reverse; }
+/* Directional leg placement tweaks */
+.player.dir-left .legs::before{ left: 24%; }
+.player.dir-left .legs::after{ right: 30%; }
+.player.dir-right .legs::before{ left: 30%; }
+.player.dir-right .legs::after{ right: 24%; }
+.player.dir-up .legs::before,
+.player.dir-up .legs::after{ height: 22%; bottom: 4%; }
+.player.dir-down .legs::before,
+.player.dir-down .legs::after{ height: 28%; bottom: 1.5%; }
+/* Faster bounce while moving */
+.player.moving::after{ animation-duration: 0.55s; }
+/* Subtle motion trail while moving */
+.player.moving::after{
+  box-shadow:
+    0 0 8px 2px rgba(var(--glow-rgb, 34,197,94), 0.25),
+    0 0 18px 4px rgba(var(--glow-rgb, 34,197,94), 0.18);
+}
+/* Hurt feedback: flash and shake */
+.player.hurt::after{
+  animation: idle-bounce 0.9s ease-in-out infinite alternate, hurt-flash 0.5s linear 0s 3;
+  box-shadow: 0 0 14px 6px rgba(239,68,68,0.45), 0 0 24px 10px rgba(239,68,68,0.25);
+}
+@keyframes hurt-flash{
+  0%, 100% { filter: saturate(1) brightness(1); transform: translateY(0); }
+  25% { filter: saturate(1.4) brightness(1.15); transform: translateY(-1px) translateX(-0.5px); }
+  50% { filter: saturate(0.8) brightness(0.9); transform: translateY(1px) translateX(0.5px); }
+  75% { filter: saturate(1.4) brightness(1.15); transform: translateY(-1px) translateX(0.5px); }
+}
+/* Distinct alien designs per player */
+/* P1: Classic Martian (base already fits) - slightly rounder head */
+.player.p1::after{ border-radius: 12px; }
+
+/* P2: Cyclops (single large eye, one antenna) */
+.player.p2::after{
+  border-radius: 14px 14px 10px 10px;
+  background:
+    /* Single antenna stalk */
+    linear-gradient(180deg, var(--skin) 0 0) 50% 4%/3% 18% no-repeat,
+    /* Antenna bulb */
+    radial-gradient(circle at 50% 3%, var(--accent-light) 0 2.4%, var(--accent) 2.5% 5%, transparent 5.2%),
+    /* Head dome */
+    radial-gradient(86% 52% at 50% 18%, var(--skin) 42%, var(--skin-light) 43% 60%, transparent 61%),
+    /* Giant single eye */
+    radial-gradient(40% 30% at 50% 28%, var(--eye) 55%, transparent 56%),
+    radial-gradient(12% 8% at 48% 25%, var(--eye-gloss) 35%, transparent 36%),
+    /* Mouth */
+    radial-gradient(42% 8% at 50% 40%, #0f172a 50%, transparent 51%),
+    /* Torso plate */
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 68%/52% 44% no-repeat,
+    /* Arms */
+    radial-gradient(26% 12% at 24% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(26% 12% at 76% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    /* Feet */
+    radial-gradient(26% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(26% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+}
+
+/* P3: Insectoid (compound eyes, mandibles, twin antennae wider) */
+.player.p3::after{
+  border-radius: 10px 10px 12px 12px;
+  background:
+    /* Twin antennae (wider) */
+    linear-gradient(180deg, var(--skin) 0 0) 34% 4%/3% 18% no-repeat,
+    linear-gradient(180deg, var(--skin) 0 0) 66% 4%/3% 18% no-repeat,
+    radial-gradient(circle at 34% 3%, var(--accent-light) 0 2.2%, var(--accent) 2.3% 4.6%, transparent 4.8%),
+    radial-gradient(circle at 66% 3%, var(--accent-light) 0 2.2%, var(--accent) 2.3% 4.6%, transparent 4.8%),
+    /* Head */
+    radial-gradient(88% 50% at 50% 18%, var(--skin) 42%, var(--skin-light) 43% 60%, transparent 61%),
+    /* Compound eyes (clusters) */
+    radial-gradient(10% 8% at 40% 26%, var(--eye) 60%, transparent 61%),
+    radial-gradient(10% 8% at 45% 30%, var(--eye) 60%, transparent 61%),
+    radial-gradient(10% 8% at 60% 26%, var(--eye) 60%, transparent 61%),
+    radial-gradient(10% 8% at 55% 30%, var(--eye) 60%, transparent 61%),
+    /* Mandibles */
+    radial-gradient(16% 8% at 44% 38%, #0f172a 60%, transparent 61%),
+    radial-gradient(16% 8% at 56% 38%, #0f172a 60%, transparent 61%),
+    /* Torso */
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 68%/52% 44% no-repeat,
+    /* Arms */
+    radial-gradient(26% 12% at 24% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(26% 12% at 76% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    /* Feet */
+    radial-gradient(26% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(26% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+}
+
+/* P4: Reptilian (head ridges, slit eyes) */
+.player.p4::after{
+  border-radius: 8px 8px 12px 12px;
+  background:
+    /* Head ridges */
+    linear-gradient(180deg, var(--accent) 0 0) 50% 8%/40% 2% no-repeat,
+    linear-gradient(180deg, var(--accent) 0 0) 50% 10%/46% 2% no-repeat,
+    linear-gradient(180deg, var(--accent) 0 0) 50% 12%/52% 2% no-repeat,
+    /* Head dome */
+    radial-gradient(86% 50% at 50% 18%, var(--skin) 42%, var(--skin-light) 43% 60%, transparent 61%),
+    /* Slit eyes */
+    linear-gradient( var(--eye) 0 0) 42% 28%/10% 3% no-repeat,
+    linear-gradient( var(--eye) 0 0) 58% 28%/10% 3% no-repeat,
+    radial-gradient(8% 6% at 42% 28%, var(--eye-gloss) 40%, transparent 41%),
+    radial-gradient(8% 6% at 58% 28%, var(--eye-gloss) 40%, transparent 41%),
+    /* Mouth */
+    linear-gradient( var(--eye) 0 0) 50% 38%/24% 2% no-repeat,
+    /* Torso */
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 68%/52% 44% no-repeat,
+    /* Arms */
+    radial-gradient(26% 12% at 24% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(26% 12% at 76% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    /* Feet */
+    radial-gradient(26% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(26% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+}
+@keyframes idle-bounce{
+  from{ transform: translateY(-1px); }
+  to{ transform: translateY(1px); }
+}
+/* Per-player alien palette overrides */
+.player.p1{ --skin:#22c55e; --skin-light:#86efac; --accent:#0ea5e9; --accent-light:#67e8f9; --glow:#22c55e; --glow-rgb:34,197,94; }
+.player.p2{ --skin:#a855f7; --skin-light:#d8b4fe; --accent:#22c55e; --accent-light:#86efac; --glow:#a855f7; --glow-rgb:168,85,247; }
+.player.p3{ --skin:#f59e0b; --skin-light:#fde68a; --accent:#06b6d4; --accent-light:#67e8f9; --glow:#f59e0b; --glow-rgb:245,158,11; }
+.player.p4{ --skin:#34d399; --skin-light:#a7f3d0; --accent:#ef4444; --accent-light:#fca5a5; --glow:#34d399; --glow-rgb:52,211,153; }
+/* Species themes: crystal, jelly, cyber, ancient */
+.player.species-crystal{
+  --skin:#67e8f9; --skin-light:#cffafe; --accent:#a78bfa; --accent-light:#ddd6fe; --suit:#22c55e; --suit-shadow:#16a34a; --glow:#67e8f9; --glow-rgb:103,232,249;
+}
+.player.species-crystal::after{
+  border-radius: 8px;
+  background:
+    /* Faceted crown */
+    linear-gradient(180deg, #a78bfa 0 0) 36% 2%/6% 18% no-repeat,
+    linear-gradient(180deg, #a78bfa 0 0) 64% 2%/6% 18% no-repeat,
+    radial-gradient(80% 48% at 50% 20%, var(--skin) 40%, var(--skin-light) 41% 60%, transparent 61%),
+    /* Shard highlights */
+    linear-gradient(120deg, rgba(255,255,255,0.35) 0 20%, transparent 21%) 30% 20%/14% 20% no-repeat,
+    linear-gradient(60deg, rgba(255,255,255,0.28) 0 20%, transparent 21%) 70% 22%/14% 20% no-repeat,
+    /* Eyes */
+    radial-gradient(34% 20% at 37% 28%, var(--eye) 60%, transparent 61%),
+    radial-gradient(34% 20% at 63% 28%, var(--eye) 60%, transparent 61%),
+    /* Plate */
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 66%/50% 44% no-repeat,
+    /* Arms */
+    radial-gradient(26% 12% at 24% 64%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(26% 12% at 76% 64%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    /* Feet */
+    radial-gradient(26% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(26% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+}
+
+.player.species-jelly{
+  --skin:#22d3ee; --skin-light:#a5f3fc; --accent:#f472b6; --accent-light:#fbcfe8; --suit:#0ea5e9; --suit-shadow:#0284c7; --glow:#22d3ee; --glow-rgb:34,211,238;
+}
+.player.species-jelly::after{
+  border-radius: 20px 20px 14px 14px;
+  background:
+    /* Wavy crown */
+    radial-gradient(40% 10% at 40% 8%, var(--skin-light) 60%, transparent 61%),
+    radial-gradient(40% 10% at 60% 8%, var(--skin-light) 60%, transparent 61%),
+    radial-gradient(86% 52% at 50% 18%, var(--skin) 42%, var(--skin-light) 43% 60%, transparent 61%),
+    /* Eyes */
+    radial-gradient(32% 18% at 37% 28%, var(--eye) 60%, transparent 61%),
+    radial-gradient(32% 18% at 63% 28%, var(--eye) 60%, transparent 61%),
+    /* Smol mouth */
+    radial-gradient(38% 8% at 50% 40%, #0f172a 50%, transparent 51%),
+    /* Gooey torso */
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 66%/50% 44% no-repeat,
+    /* Arms */
+    radial-gradient(24% 12% at 24% 64%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(24% 12% at 76% 64%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    /* Feet */
+    radial-gradient(24% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(24% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+}
+
+.player.species-cyber{
+  --skin:#60a5fa; --skin-light:#bfdbfe; --accent:#22c55e; --accent-light:#86efac; --suit:#64748b; --suit-shadow:#334155; --glow:#60a5fa; --glow-rgb:96,165,250;
+}
+.player.species-cyber::after{
+  border-radius: 10px;
+  background:
+    /* Antenna arrays */
+    linear-gradient(180deg, #94a3b8 0 0) 40% 4%/2% 18% no-repeat,
+    linear-gradient(180deg, #94a3b8 0 0) 60% 4%/2% 18% no-repeat,
+    /* Head */
+    radial-gradient(82% 48% at 50% 20%, var(--skin) 40%, var(--skin-light) 41% 60%, transparent 61%),
+    /* Visor */
+    linear-gradient( 90deg, rgba(14,165,233,.0) 0%, rgba(14,165,233,.5) 50%, rgba(14,165,233,.0) 100%) 50% 28%/54% 10% no-repeat,
+    /* Eyes */
+    radial-gradient(10% 8% at 44% 26%, #0b1220 65%, transparent 66%),
+    radial-gradient(10% 8% at 56% 26%, #0b1220 65%, transparent 66%),
+    /* Chest plate */
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 66%/52% 46% no-repeat,
+    /* Arms */
+    radial-gradient(26% 12% at 24% 64%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(26% 12% at 76% 64%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    /* Feet */
+    radial-gradient(26% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(26% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+}
+
+.player.species-ancient{
+  --skin:#f59e0b; --skin-light:#fde68a; --accent:#8b5cf6; --accent-light:#c4b5fd; --suit:#b45309; --suit-shadow:#92400e; --glow:#f59e0b; --glow-rgb:245,158,11;
+}
+.player.species-ancient::after{
+  border-radius: 12px 12px 18px 18px;
+  background:
+    /* Horns */
+    radial-gradient(30% 16% at 38% 6%, #eab308 50%, transparent 51%),
+    radial-gradient(30% 16% at 62% 6%, #eab308 50%, transparent 51%),
+    /* Head */
+    radial-gradient(84% 50% at 50% 18%, var(--skin) 42%, var(--skin-light) 43% 60%, transparent 61%),
+    /* Eyes (slit) */
+    linear-gradient(#0f172a 0 0) 42% 28%/10% 3% no-repeat,
+    linear-gradient(#0f172a 0 0) 58% 28%/10% 3% no-repeat,
+    /* Jaw mark */
+    radial-gradient(40% 8% at 50% 40%, #0f172a 50%, transparent 51%),
+    /* Chest glyph */
+    radial-gradient(30% 20% at 50% 64%, var(--accent) 60%, transparent 61%),
+    /* Torso */
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 70%/52% 46% no-repeat,
+    /* Arms */
+    radial-gradient(26% 12% at 24% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(26% 12% at 76% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    /* Feet */
+    radial-gradient(26% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(26% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+}
+.bomb{
+  position:absolute; z-index:9; width: var(--tile); height: var(--tile);
+  /* Theming hooks */
+  --bomb-base: #0b1220;            /* body base */
+  --bomb-primary: #0ea5e9;         /* subtle tint/glow */
+  --bomb-rim: #36a1d7;             /* rim light */
+  --bomb-metal: #9ca3af;           /* cap metal */
+}
+.bomb .wrap{
+  position:absolute;
+  width: calc(var(--tile) * 0.62);
+  height: calc(var(--tile) * 0.62);
+  /* center within the tile */
+  left: calc((var(--tile) - (var(--tile) * 0.62)) / 2);
+  top: calc((var(--tile) - (var(--tile) * 0.62)) / 2);
+  transform-origin: 50% 60%;
+  animation: bomb-bob 0.9s ease-in-out infinite alternate, bomb-blink 1.1s ease-in-out infinite;
+}
+.bomb .wrap::after{
+  /* soft shadow under bomb */
+  content:""; position:absolute; left: 10%; right:10%; bottom:-6%; height:16%;
+  background: radial-gradient(60% 60% at 50% 50%, rgba(0,0,0,0.5), transparent 70%);
+  filter: blur(2px);
+}
+.bomb .wrap .body{
+  position:absolute; inset:0; border-radius: 50%;
+  background:
+    /* specular hotspot */
+    radial-gradient(60% 60% at 35% 30%, rgba(255,255,255,0.28), transparent 60%),
+    /* ambient occlusion at bottom-right */
+    radial-gradient(90% 90% at 62% 72%, rgba(0,0,0,0.45), transparent 60%),
+    /* subtle color tint */
+    radial-gradient(120% 120% at 50% 40%, color-mix(in oklab, var(--bomb-primary) 16%, var(--bomb-base)), var(--bomb-base) 60%);
+  /* Fallback first, enhanced color where supported */
+  border: 2px solid #0a3a5f;
+  border-color: color-mix(in oklab, var(--bomb-primary) 40%, #0a3a5f);
+  box-shadow:
+    inset 0 2px 6px rgba(255,255,255,0.08),
+    inset 0 -4px 8px rgba(0,0,0,0.45),
+    0 2px 8px rgba(0,0,0,0.35),
+    0 0 10px rgba(14,165,233,0.12);
+}
+.bomb .wrap .body::after{
+  /* rim light sweep */
+  content:""; position:absolute; inset:0; border-radius:50%; pointer-events:none;
+  background:
+    conic-gradient(from 210deg, transparent 0 70%, rgba(255,255,255,0.10) 78%, transparent 86% 100%);
+  mix-blend-mode: screen;
+}
+.bomb .wrap .cap{
+  position:absolute; width: 42%; height: 20%; left:29%; top:-6%; border-radius: 6px;
+  background: linear-gradient(180deg, var(--bomb-metal), #6b7280);
+  border: 2px solid #374151;
+  box-shadow: 0 2px 2px rgba(0,0,0,0.3);
+}
+.bomb .wrap .shine{
+  position:absolute; left: 16%; top: 18%; width: 30%; height: 28%; border-radius: 50%;
+  background: radial-gradient(circle at 40% 40%, rgba(255,255,255,0.55), rgba(255,255,255,0.0) 70%);
+  mix-blend-mode: screen; pointer-events:none;
+}
+.bomb .wrap .fuse{
+  position:absolute; width: 36%; height: 4%; right: 6%; top: -2%;
+  background: linear-gradient(90deg, #3f3f46, #d4d4d8);
+  border-radius: 3px; transform-origin: left center; transform: rotate(-22deg);
+}
+.bomb .wrap .fuse::after{
+  /* ember */
+  content:""; position:absolute; right:-6px; top:-4px; width: 10px; height:10px; border-radius:50%;
+  background: radial-gradient(circle, #fde047 35%, #f97316 60%, rgba(239,68,68,0.8) 80%, transparent 82%);
+  filter: blur(0.3px);
+  animation: ember-flicker .12s infinite alternate;
+  box-shadow: 0 0 8px 2px rgba(249,115,22,0.6), 0 0 16px 4px rgba(253,224,71,0.45);
+}
+.bomb .wrap .spark{
+  position:absolute; right: -2px; top: -6px; width: 6px; height:6px; border-radius:50%; pointer-events:none;
+  background: radial-gradient(circle, #fff, rgba(255,255,255,0.2) 60%, transparent 61%);
+  animation: spark-pop 0.35s linear infinite;
+  /* extra micro-sparks */
+  box-shadow:
+    3px -8px 0 0 rgba(255,255,255,0.7),
+    -2px -10px 0 0 rgba(255,255,255,0.35),
+    1px -12px 0 0 rgba(255,255,255,0.25);
+}
+@keyframes bomb-bob{ from{ transform: translateY(-1px); } to{ transform: translateY(1px); } }
+@keyframes bomb-blink{ 0%,100%{ filter: saturate(1) brightness(1); } 50%{ filter: saturate(1.2) brightness(1.2); } }
+@keyframes ember-flicker{ from{ transform: translateY(-0.5px) scale(0.92); opacity:.85; } to{ transform: translateY(0.5px) scale(1.05); opacity:1; } }
+@keyframes spark-pop{
+  0%{ transform: translate(0,0) scale(0.8); opacity:0.9; }
+  60%{ transform: translate(2px,-6px) scale(1); opacity:0.7; }
+  100%{ transform: translate(-1px,-10px) scale(0.6); opacity:0; }
+}
+/* ripple ring under bomb */
+.bomb::before{
+  content:""; position:absolute; left: 18%; right:18%; bottom: 12%; height: 16%;
+  border-radius: 50%; pointer-events:none;
+  background: radial-gradient(60% 60% at 50% 50%, rgba(14,165,233,0.28), rgba(14,165,233,0.0) 70%);
+  animation: ring-pulse 1.6s ease-in-out infinite;
+  filter: blur(0.6px);
+}
+@keyframes ring-pulse{
+  0%{ transform: scale(0.95); opacity: 0.35; }
+  50%{ transform: scale(1.05); opacity: 0.6; }
+  100%{ transform: scale(0.95); opacity: 0.35; }
+}
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce){
+  .bomb .wrap{ animation: none; }
+  .bomb::before{ display:none; }
+}
 .flame{ position:absolute; inset:0; background: radial-gradient(#fde047, transparent 70%); animation: flicker .15s infinite alternate; z-index:8; }
 /* Player name labels */
-.name{ position:absolute; color:#e5e7eb; font-size:12px; line-height:12px; padding:2px 4px; border-radius:4px; background: rgba(0,0,0,0.45); transform-origin: top left; z-index: 11; pointer-events:none; white-space: nowrap; }
+.name{ position:absolute; color:#e5e7eb; font-size:12px; line-height:12px; padding:2px 6px; border-radius:999px; background: rgba(0,0,0,0.45); transform-origin: top left; z-index: 11; pointer-events:none; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.35); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+/* Per-player name badge coloring (broad support) */
+.name.p1{ border:1px solid #22c55e; box-shadow: 0 0 6px #22c55e; }
+.name.p2{ border:1px solid #a855f7; box-shadow: 0 0 6px #a855f7; }
+.name.p3{ border:1px solid #f59e0b; box-shadow: 0 0 6px #f59e0b; }
+.name.p4{ border:1px solid #34d399; box-shadow: 0 0 6px #34d399; }
 @keyframes flicker{ from{ opacity:.8; } to{ opacity:1; } }
-.hud{ min-width: 260px; }
+.hud{ min-width: 240px; flex: 1 1 260px; }
 .hud .row{ justify-content:space-between; }
 .badge{ background:#0b0f17; border:1px solid #1f2937; padding:6px 10px; border-radius:999px; font-variant: tabular-nums; }
 .power{ width:18px; height:18px; display:inline-block; margin-left:6px; border-radius:4px; }
@@ -50,3 +527,50 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 .power.range{ background:#fde047; }
 .power.speed{ background:#34d399; }
 .paused{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:22px; background: rgba(0,0,0,.35); }
+
+/* Life loss toast overlay */
+.life-toast{
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  pointer-events:none; z-index: 21;
+}
+.life-toast::before{
+  /* subtle vignette to focus attention */
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background: radial-gradient(60% 60% at 50% 50%, rgba(0,0,0,0.0), rgba(0,0,0,0.45));
+}
+.life-toast-inner{
+  position:relative; display:flex; align-items:center; gap:10px;
+  padding:12px 16px; border-radius:12px;
+  background: rgba(2,6,23,0.75);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  border:1px solid #ef4444;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.45), 0 0 0 2px rgba(239,68,68,0.25) inset;
+  color:#fecaca; font-weight:700; letter-spacing: .3px;
+  animation: life-toast-anim 1.4s ease-in-out forwards;
+}
+.life-icon{ width:18px; height:18px; border-radius:50%; background:#ef4444; box-shadow: 0 0 10px rgba(239,68,68,0.6); position:relative; flex:0 0 18px; }
+.life-icon::after{ content:"!"; position:absolute; inset:0; color:#fff; font-weight:900; font-size:14px; line-height:18px; text-align:center; text-shadow: 0 1px 1px rgba(0,0,0,0.6); }
+.life-text{ font-size:14px; color:#fee2e2; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+@keyframes life-toast-anim{
+  0%{ transform: translateY(8px) scale(0.96); opacity:0; }
+  12%{ transform: translateY(0) scale(1); opacity:1; }
+  82%{ transform: translateY(0) scale(1); opacity:1; }
+  100%{ transform: translateY(-6px) scale(0.98); opacity:0; }
+}
+@media (prefers-reduced-motion: reduce){
+  .life-toast-inner{ animation: none; }
+}
+
+/* Responsive board scaling to fit various screen sizes */
+/* Tile adapts so grid + HUD fit within the card without overflow */
+@media (max-width: 1600px){
+  :root{ --tile: calc(min((100vw - (var(--cardPad)*2) - var(--hudW) - var(--gap)) / 13, (100vh - (var(--cardPad)*2) - 180px) / 11)); }
+}
+@media (max-width: 980px){
+  /* On smaller devices, HUD wraps under grid; give grid more width */
+  :root{ --tile: calc(min((100vw - (var(--cardPad)*2)) / 13, (100vh - (var(--cardPad)*2) - 260px) / 11)); }
+}
+@media (max-width: 420px){
+  /* Keep tiles readable but prevent overflow */
+  :root{ --tile: calc(min((100vw - (var(--cardPad)*2)) / 13, (100vh - (var(--cardPad)*2) - 300px) / 11)); }
+}

@@ -40,7 +40,6 @@
       h('div', { class:'row' }, h('div', {}, 'Lives'), h('div', { class:'badge' }, String(lives))),
       h('div', { class:'row' }, h('div', {}, 'Score'), h('div', { class:'badge' }, String(score))),
       h('div', { class:'row' }, h('div', {}, 'Time'), h('div', { class:'badge' }, time)),
-      h('div', { class:'row' }, h('div', {}, 'FPS'), h('div', { class:'badge' }, String(fps))),
       h('div', { class:'row' }, h('div', {}, 'Powers'), h('div', {},
         h('span', { class:'power bombs', title:'Bombs '+powers.bombs }),
         h('span', { class:'power range', title:'Range '+powers.range }),
@@ -66,20 +65,41 @@
     const overlays = [];
     players.filter(p=>!p.dead).forEach(p=>{
       // Player body
-      overlays.push(h('div', { class: 'player p'+p.id, style: {
-        transform: `translate(${p.c*40}px, ${p.r*40}px)`
-      }}));
+      const moving = !(Number.isInteger(p.r) && Number.isInteger(p.c));
+      const pr = Math.round(p.r), pc = Math.round(p.c);
+      const onFlame = flames.some(f => f.r === pr && f.c === pc);
+      const dirCls = p.dir ? (' dir-'+p.dir) : '';
+      const species = ['species-crystal','species-jelly','species-cyber','species-ancient'][((p.id-1)%4+4)%4];
+      const cls = 'player '+species+' p'+p.id + dirCls + (moving ? ' moving' : '') + (onFlame ? ' hurt' : '');
+      overlays.push(h('div', { class: cls, style: {
+        transform: `translate(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r}))`
+      }},
+        // bioluminescent aura
+        h('div', { class:'aura' }),
+        // legs overlay for walking animation
+        h('div', { class:'legs' }),
+        // eyes overlay for visible eyes and blinking
+        h('div', { class:'eyes' })
+      ));
       // Player name label
       const label = (typeof p.nick === 'string' && p.nick) ? p.nick : ('P'+p.id);
-      overlays.push(h('div', { class:'name', style: {
-        transform: `translate(${p.c*40}px, ${(p.r*40)-12}px)`
+      overlays.push(h('div', { class:'name p'+p.id, style: {
+        transform: `translate(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r} - var(--tile) * 0.3))`
       } }, label));
     });
     bombs.forEach(b=>{
-      overlays.push(h('div', { class:'bomb', style:{ transform:`translate(${b.c*40}px, ${b.r*40}px)` } }));
+      overlays.push(h('div', { class:'bomb', style:{ left:`calc(var(--tile) * ${b.c})`, top:`calc(var(--tile) * ${b.r})`, width:'var(--tile)', height:'var(--tile)' } },
+        h('div', { class:'wrap' },
+          h('div', { class:'body' }),
+          h('div', { class:'cap' }),
+          h('div', { class:'shine' }),
+          h('div', { class:'fuse' }),
+          h('div', { class:'spark' })
+        )
+      ));
     });
     flames.forEach(f=>{
-      overlays.push(h('div', { class:'flame', style:{ left:(f.c*40)+'px', top:(f.r*40)+'px', width:'40px', height:'40px' } }));
+      overlays.push(h('div', { class:'flame', style:{ left:`calc(var(--tile) * ${f.c})`, top:`calc(var(--tile) * ${f.r})`, width:'var(--tile)', height:'var(--tile)' } }));
     });
 
     return h('div', { class:'grid', style }, gridChildren.concat(overlays));

@@ -6,8 +6,13 @@
   <title>Bomberman DOM</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230ea5e9'/%3E%3Ccircle cx='32' cy='32' r='18' fill='%23fde047'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="game/styles.css" />
+  <!-- Live wallpaper dependencies (lightweight, non-intrusive) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/vanta/0.5.24/vanta.net.min.js" defer></script>
 </head>
 <body>
+  <!-- Background layer (sits behind the app) -->
+  <div id="live-bg" aria-hidden="true"></div>
   <div id="app"></div>
   <script src="framework/index.js"></script>
   <script>
@@ -18,5 +23,43 @@
   <script src="game/components.js"></script>
   <script src="game/gameLogic.js"></script>
   <script src="game/app.js"></script>
+  <!-- Initialize live wallpaper after page scripts load -->
+  <script>
+    (function initLiveWallpaper(){
+      const start = () => {
+        try {
+          if (window.VANTA && window.VANTA.NET) {
+            // Respect reduced motion preferences
+            const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (prefersReduced) return;
+            window.__vanta__ = window.VANTA.NET({
+              el: '#live-bg',
+              mouseControls: true,
+              touchControls: true,
+              gyroControls: false,
+              minHeight: 200.00,
+              minWidth: 200.00,
+              scale: 1.0,
+              scaleMobile: 1.0,
+              color: 0x0ea5e9,
+              backgroundColor: 0x0c0f14,
+              points: 9.0,
+              maxDistance: 18.0,
+              spacing: 16.0
+            });
+          }
+        } catch (e) { /* no-op if CDN blocked */ }
+      };
+      if (document.readyState === 'complete' || document.readyState === 'interactive') {
+        start();
+      } else {
+        document.addEventListener('DOMContentLoaded', start);
+      }
+      // Clean up on navigation/hot-reload (if any)
+      window.addEventListener('beforeunload', () => {
+        try { window.__vanta__ && window.__vanta__.destroy && window.__vanta__.destroy(); } catch(_){}
+      });
+    })();
+  </script>
 </body>
 </html>

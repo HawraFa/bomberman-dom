@@ -40,7 +40,16 @@
       const pp = byIdPrev.get(pn.id) || pn;
       const r = pp.r + (pn.r-pp.r)*alpha;
       const c = pp.c + (pn.c-pp.c)*alpha;
-      return { ...pn, r, c };
+      // derive direction from next - prev snapshot (cardinal)
+      const dr = pn.r - pp.r;
+      const dc = pn.c - pp.c;
+      let dir = null;
+      if (Math.abs(dr) > Math.abs(dc)){
+        if (dr < 0) dir = 'up'; else if (dr > 0) dir = 'down';
+      } else if (Math.abs(dc) > 0){
+        if (dc < 0) dir = 'left'; else if (dc > 0) dir = 'right';
+      }
+      return { ...pn, r, c, dir };
     });
   }
 

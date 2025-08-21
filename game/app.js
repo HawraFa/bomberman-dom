@@ -8,6 +8,16 @@
   const root = document.getElementById('app');
   const render = createRenderer(root);
 
+  // Audio: lightweight WebAudio SFX
+  const audio = Utils.createAudio();
+  // Initialize on first user gesture to satisfy autoplay policies
+  (function initAudioOnGesture(){
+    let armed = true;
+    function arm(){ if(!armed) return; armed=false; audio.init(); window.removeEventListener('pointerdown', arm); window.removeEventListener('keydown', arm); }
+    window.addEventListener('pointerdown', arm, { once:false });
+    window.addEventListener('keydown', arm, { once:false });
+  })();
+
   // Router
   const router = createRouter({
     '/': 'home',
@@ -27,6 +37,7 @@
     game: emptyClientState(),
     lastSnapshot: null,
     prevSnapshot: null,
+    ui: { lifeToast: null, lifeToastGuard: null },
   });
 
   let reconnectTimer = null;
@@ -87,6 +98,10 @@
         // auto-scroll
         setTimeout(()=>{ const el=document.getElementById('chat-log'); if(el) el.scrollTop=el.scrollHeight; },0);
       } else if (msg.type==='start'){
+        if (audio.isEnabled()){
+          audio.start();
+          audio.musicStart();
+        }
         router.navigate('/game');
       } else if (msg.type==='snapshot'){
         const st = store.getState();
@@ -100,18 +115,56 @@
   // Input handling and RAF loop
   const keyboard = Utils.createKeyboard(window);
   const fpsm = createFPSMeter();
-  let lastFrameTime = performance.now();
+  const TARGET_FPS = 60;
+  const MS_PER_UPDATE = 1000 / TARGET_FPS; // ~16.67ms
+  let lastFrameTime = 0;
 
-  function frame(){
+  function frame(ts){
+    if (!lastFrameTime) lastFrameTime = ts;
+    const deltaTime = ts - lastFrameTime; // ms since last frame
+    lastFrameTime = ts;
     const st = store.getState();
     // Interpolate game state
     if (st.lastSnapshot){
       const prev = st.prevSnapshot || st.lastSnapshot;
       const next = st.lastSnapshot;
-      const dt = Math.min(200, performance.now() - lastFrameTime);
+      const dt = Math.min(200, deltaTime);
       const alpha = Math.max(0, Math.min(1, dt / (1000/DEFAULT_CONFIG.snapshotRate)));
       const players = interpolatePlayers(prev, next, alpha);
       store.setState({ game: { ...next, players, hud: { ...next.hud, fps: fpsm.get() } } });
+
+      // --- Audio hooks based on snapshot transitions ---
+      if (audio.isEnabled()){
+        // Step sounds when any player is moving
+        if (players.some(p=>p.dir)) audio.step();
+        // Bomb placement: bombs array length increased
+        const prevBombs = Array.isArray(prev.bombs)?prev.bombs.length:0;
+        const nextBombs = Array.isArray(next.bombs)?next.bombs.length:0;
+        if (nextBombs > prevBombs) audio.bombPlace();
+        // Explosion start: flames appeared from none -> some
+        const prevFl = Array.isArray(prev.flames)?prev.flames.length:0;
+        const nextFl = Array.isArray(next.flames)?next.flames.length:0;
+        if (prevFl===0 && nextFl>0) audio.explosion();
+        // Lose life: your lives decreased
+        const prevLives = prev.you && typeof prev.you.lives==='number' ? prev.you.lives : null;
+        const nextLives = next.you && typeof next.you.lives==='number' ? next.you.lives : null;
+        if (prevLives!=null && nextLives!=null && nextLives < prevLives){
+          audio.loseLife();
+          const stNow = store.getState();
+          // Guard so we only show once per snapshot tick
+          if (stNow.ui.lifeToastGuard !== next.time){
+            const toast = { msg: 'Life Lost!', lives: nextLives, at: Date.now() };
+            store.setState({ ui: { ...stNow.ui, lifeToast: toast, lifeToastGuard: next.time } });
+            // Auto-clear toast
+            setTimeout(()=>{
+              const s2 = store.getState();
+              if (s2.ui && s2.ui.lifeToast === toast){
+                store.setState({ ui: { ...s2.ui, lifeToast: null } });
+              }
+            }, 1400);
+          }
+        }
+      }
     }
 
     // send input
@@ -127,7 +180,6 @@
     }
 
     fpsm.tick();
-    lastFrameTime = performance.now();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -194,12 +246,22 @@
     if (!g || !g.cells || !g.cells.length){
       return h('div', { class:'card' }, 'Waiting for game state...');
     }
-    function onPauseToggle(){ send(st.ws, { type:'toggle_pause' }); }
+    function onPauseToggle(){ if (audio.isEnabled()) { audio.togglePause(!g.paused); audio.musicDuck(!g.paused); } send(st.ws, { type:'toggle_pause' }); }
+    // Continuously ensure duck state reflects pause
+    if (audio.isEnabled()) audio.musicDuck(g.paused);
     function onRestart(){ send(st.ws, { type:'restart' }); }
 
+    const ui = store.getState().ui || {};
     return h('div', { class:'card game-wrap' },
       Grid({ rows:g.rows, cols:g.cols, cells:g.cells, players:g.players, bombs:g.bombs, flames:g.flames }),
       HUD({ lives: g.you?g.you.lives:3, score: g.hud.score, time: g.time, fps: g.hud.fps, powers: g.you?g.you.powers:{bombs:1,range:1,speed:0}, paused: g.paused, onPauseToggle, onRestart }),
+      // Life loss toast overlay
+      (ui.lifeToast ? h('div', { class:'life-toast' },
+        h('div', { class:'life-toast-inner' },
+          h('div', { class:'life-icon' }),
+          h('div', { class:'life-text' }, 'Life Lost! ' + (g.you?('Lives: '+g.you.lives):''))
+        )
+      ) : null),
       g.paused ? PausedOverlay() : null
     );
   }
@@ -212,8 +274,14 @@
     return Home();
   }
 
-  function draw(){ render(App()); }
-  store.subscribe(draw); router.onChange(draw); window.addEventListener('load', draw);
+  // Batch renders to once per animation frame
+  let renderQueued = false;
+  function scheduleRender(){
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(()=>{ renderQueued = false; render(App()); });
+  }
+  store.subscribe(scheduleRender); router.onChange(scheduleRender); window.addEventListener('load', scheduleRender);
 
   // When navigating to Home, ensure we disconnect so user isn't counted
   router.onChange(()=>{
@@ -223,6 +291,11 @@
       if (st.ws){ try{ st.ws.close(); }catch{} }
       // Always clear nickname when at Home so input is empty
       if (st.nick !== ''){ store.setState({ nick: '' }); }
+      // Stop music when leaving game
+      if (audio.isEnabled()) audio.musicStop();
+    } else if (route==='/lobby'){
+      // Also stop music in lobby
+      if (audio.isEnabled()) audio.musicStop();
     }
   });
 
