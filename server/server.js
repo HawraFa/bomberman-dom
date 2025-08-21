@@ -27,7 +27,8 @@ app.get('/favicon.ico', (_req, res)=>{
 
 // ---- Game and Lobby State ----
 const CONFIG = Object.freeze({
-  rows: 13, cols: 15, maxPlayers: 4, baseSpeed: 4, // tiles/s
+  // Standard Bomberman board: 11 rows (height) x 13 cols (width)
+  rows: 11, cols: 13, maxPlayers: 4, baseSpeed: 4, // tiles/s
   bombFuseMs: 2000, flameMs: 500, tickRate: 60, snapshotRate: 10
 });
 
@@ -51,7 +52,7 @@ function createGrid(rows, cols, rnd=Math.random){
   for (let r=1;r<rows-1;r++){
     for (let c=1;c<cols-1;c++){
       if (grid[r][c].type===CELL.FLOOR && !safe.has(`${r},${c}`)){
-        if (Math.random() < 0.6) grid[r][c].type = CELL.BLOCK;
+        if (Math.random() < 0.75) grid[r][c].type = CELL.BLOCK; // 75% block density
       }
     }
   }
@@ -334,7 +335,8 @@ setInterval(()=>{
     rows: CONFIG.rows,
     cols: CONFIG.cols,
     cells: g.grid,
-    players: g.players.map(p=>({ id:p.id, r:p.r, c:p.c, lives:p.lives, powers:p.powers, dead:p.dead })),
+    // Include nick so clients can display player names
+    players: g.players.map(p=>({ id:p.id, nick:p.nick, r:p.r, c:p.c, lives:p.lives, powers:p.powers, dead:p.dead })),
     bombs: g.bombs.map(b=>({ r:b.r, c:b.c })),
     flames: g.flames.map(f=>({ r:f.r, c:f.c })),
     time: g.time,

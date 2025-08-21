@@ -20,7 +20,15 @@
   function setProp(el, name, value){
     if (name === 'className') name = 'class';
     if (name === 'style' && typeof value === 'object'){
-      Object.assign(el.style, value);
+      // Support normal style props and CSS custom properties (e.g., --rows, --cols)
+      for (const k in value){
+        const v = value[k];
+        if (k.startsWith('--')){
+          try { el.style.setProperty(k, String(v)); } catch {}
+        } else {
+          try { el.style[k] = v; } catch {}
+        }
+      }
       return;
     }
     if (name.startsWith('on') && typeof value === 'function'){
@@ -79,15 +87,11 @@
   }
 
   function createRenderer(root){
-    let oldTree = null;
+    // Simpler, robust renderer: re-mount the whole tree each time to avoid child index drift
+    // The DOM is small, so this is fast enough and prevents duplicate UI elements.
     return function render(tree){
-      if (oldTree == null){
-        root.innerHTML = '';
-        root.appendChild(createElement(tree));
-      } else {
-        updateElement(root, tree, oldTree, 0);
-      }
-      oldTree = tree;
+      root.innerHTML = '';
+      root.appendChild(createElement(tree));
     };
   }
 

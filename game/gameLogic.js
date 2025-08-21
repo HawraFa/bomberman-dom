@@ -7,8 +7,8 @@
   const INPUT = { up:'ArrowUp', down:'ArrowDown', left:'ArrowLeft', right:'ArrowRight', bomb:' ' };
 
   const DEFAULT_CONFIG = Object.freeze({
-    rows: 13,
-    cols: 15,
+    rows: 11,
+    cols: 13,
     maxPlayers: 4,
     tickRate: 60,
     snapshotRate: 10,

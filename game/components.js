@@ -65,9 +65,15 @@
     // overlay players, bombs, flames as absolutely positioned
     const overlays = [];
     players.filter(p=>!p.dead).forEach(p=>{
+      // Player body
       overlays.push(h('div', { class: 'player p'+p.id, style: {
         transform: `translate(${p.c*40}px, ${p.r*40}px)`
       }}));
+      // Player name label
+      const label = (typeof p.nick === 'string' && p.nick) ? p.nick : ('P'+p.id);
+      overlays.push(h('div', { class:'name', style: {
+        transform: `translate(${p.c*40}px, ${(p.r*40)-12}px)`
+      } }, label));
     });
     bombs.forEach(b=>{
       overlays.push(h('div', { class:'bomb', style:{ transform:`translate(${b.c*40}px, ${b.r*40}px)` } }));

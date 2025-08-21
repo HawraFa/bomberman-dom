@@ -18,7 +18,7 @@
 
   // Store
   const store = createStore({
-    nick: localStorage.getItem('nick') || '',
+    nick: (function(){ try{ return localStorage.getItem('nick') || ''; }catch{ return ''; } })(),
     sid: localStorage.getItem('sid') || null,
     connected: false,
     ws: null,
@@ -36,7 +36,9 @@
     const url = new URL(window.__SERVER_ORIGIN__);
     url.protocol = url.protocol.replace('http','ws');
     url.pathname = '/ws';
-    url.searchParams.set('nick', nick);
+    // Only send nick if explicitly provided (non-empty). When reconnecting with a sid,
+    // omitting nick preserves the existing nickname on the server.
+    if (nick && String(nick).trim()) url.searchParams.set('nick', nick);
     const existingSid = sid || store.getState().sid || localStorage.getItem('sid');
     if (existingSid) url.searchParams.set('sid', existingSid);
     const ws = new WebSocket(url.toString());
@@ -136,8 +138,8 @@
     function join(){
       if(!nick || !nick.trim()) return;
       const clean = nick.trim();
-      try { localStorage.setItem('nick', clean); } catch {}
       store.setState({ nick: clean, lobby: { ...store.getState().lobby, myReady:false } });
+      try{ localStorage.setItem('nick', clean); }catch{}
       wsConnect(clean);
       router.navigate('/lobby');
     }
@@ -219,6 +221,8 @@
     if (route==='home' || location.hash==="#/"){
       const st = store.getState();
       if (st.ws){ try{ st.ws.close(); }catch{} }
+      // Always clear nickname when at Home so input is empty
+      if (st.nick !== ''){ store.setState({ nick: '' }); }
     }
   });
 
@@ -226,8 +230,8 @@
   window.addEventListener('load', ()=>{
     const s = store.getState();
     const sid = s.sid || localStorage.getItem('sid');
-    const nick = s.nick;
+    const nick = s.nick || (function(){ try{ return localStorage.getItem('nick') || ''; }catch{ return ''; } })();
     const isActiveRoute = (location.hash==="#/lobby" || location.hash==="#/game");
-    if (sid && isActiveRoute){ wsConnect(nick || 'Player', sid); }
+    if (sid && isActiveRoute){ wsConnect(nick, sid); }
   });
 })();
