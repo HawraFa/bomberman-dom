@@ -1,0 +1,48 @@
+/* Basic styles for Bomberman DOM */
+:root{
+  --bg:#0c0f14; --fg:#e5e7eb; --accent:#22c55e; --danger:#ef4444; --muted:#94a3b8;
+  --tile: 40px;
+}
+*{ box-sizing: border-box; }
+html, body{ height:100%; }
+body{ margin:0; font-family: system-ui, Segoe UI, Roboto, Arial, sans-serif; background: var(--bg); color:var(--fg); }
+#app{ min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+.card{ background:#111827; border:1px solid #1f2937; border-radius:10px; padding:20px; width: min(100%, 1000px); box-shadow: 0 10px 30px rgba(0,0,0,0.35); }
+.row{ display:flex; gap:16px; align-items:center; }
+.col{ display:flex; flex-direction:column; gap:10px; }
+input, button{ font-size:16px; padding:10px 14px; border-radius:8px; border:1px solid #374151; background:#0b1220; color:var(--fg); }
+button.primary{ background: var(--accent); color:#072414; border-color: #16a34a; cursor:pointer; }
+button.danger{ background: var(--danger); color:#2b0b0b; border-color:#b91c1c; cursor:pointer; }
+button:disabled{ opacity:.6; cursor:not-allowed; }
+.small{ color: var(--muted); font-size: 12px; }
+
+/* Lobby */
+.counter{ font-size: 24px; font-weight:700; }
+.timer{ font-variant: tabular-nums; }
+.chat{ display:flex; gap:10px; }
+.chat-log{ height: 180px; overflow: auto; border:1px solid #1f2937; border-radius:8px; padding:10px; background:#0b0f17; }
+.chat-input{ display:flex; gap:10px; }
+
+/* Game */
+.game-wrap{ display:flex; gap: 16px; align-items:flex-start; }
+.grid{ display:grid; grid-template-columns: repeat(var(--cols), var(--tile)); grid-template-rows: repeat(var(--rows), var(--tile)); gap:0; background:#0b0f17; position:relative; }
+.cell{ width:var(--tile); height:var(--tile); display:flex; align-items:center; justify-content:center; position:relative; transform: translateZ(0); }
+.wall{ background:#1f2937; box-shadow: inset 0 0 8px rgba(0,0,0,.65); }
+.block{ background:#334155; }
+.floor{ background:#0b0f17; }
+.player{ width:70%; height:70%; border-radius:6px; position:absolute; transition: transform 0.04s linear; will-change: transform; }
+.player.p1{ background:#60a5fa; }
+.player.p2{ background:#f472b6; }
+.player.p3{ background:#f59e0b; }
+.player.p4{ background:#34d399; }
+.bomb{ width:60%; height:60%; border-radius:50%; background:#0ea5e9; border:3px solid #0369a1; position:absolute; box-shadow:0 0 10px #0ea5e9; }
+.flame{ position:absolute; inset:0; background: radial-gradient(#fde047, transparent 70%); animation: flicker .15s infinite alternate; }
+@keyframes flicker{ from{ opacity:.8; } to{ opacity:1; } }
+.hud{ min-width: 260px; }
+.hud .row{ justify-content:space-between; }
+.badge{ background:#0b0f17; border:1px solid #1f2937; padding:6px 10px; border-radius:999px; font-variant: tabular-nums; }
+.power{ width:18px; height:18px; display:inline-block; margin-left:6px; border-radius:4px; }
+.power.bombs{ background:#0ea5e9; }
+.power.range{ background:#fde047; }
+.power.speed{ background:#34d399; }
+.paused{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:22px; background: rgba(0,0,0,.35); }

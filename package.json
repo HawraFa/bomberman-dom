@@ -1,0 +1,19 @@
+{
+  "name": "bomberman-dom",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bomberman-like DOM game using a custom mini framework with WebSocket lobby and chat.",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "nodemon --watch server --ext js,json server/server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "connect-livereload": "^0.6.1",
+    "livereload": "^0.9.3",
+    "nodemon": "^3.1.10"
+  }
+}

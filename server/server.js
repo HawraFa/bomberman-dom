@@ -1,0 +1,360 @@
+/* Node server: static hosting + WebSocket lobby/chat/game */
+const path = require('path');
+const express = require('express');
+const http = require('http');
+const WebSocket = require('ws');
+const livereload = require('livereload');
+const connectLivereload = require('connect-livereload');
+
+const app = express();
+const server = http.createServer(app);
+const wss = new WebSocket.Server({ server, path: '/ws' });
+
+const PORT = process.env.PORT || 3000;
+
+// Live-reload (development): inject livereload script and watch files
+// Safe to leave in production; the middleware injects only when LR server is present
+app.use(connectLivereload());
+
+// Static files
+app.use(express.static(path.join(__dirname, '..')));
+// Favicon to avoid 404 in browsers that auto-request it
+app.get('/favicon.ico', (_req, res)=>{
+  const svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' fill='#0ea5e9'/><circle cx='32' cy='32' r='18' fill='#fde047'/></svg>";
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.type('image/svg+xml').send(svg);
+});
+
+// ---- Game and Lobby State ----
+const CONFIG = Object.freeze({
+  rows: 13, cols: 15, maxPlayers: 4, baseSpeed: 4, // tiles/s
+  bombFuseMs: 2000, flameMs: 500, tickRate: 60, snapshotRate: 10
+});
+
+const CELL = { WALL:'wall', BLOCK:'block', FLOOR:'floor' };
+
+function rng(seed){ let s = seed>>>0; return ()=>{ s^=s<<13; s^=s>>>17; s^=s<<5; return (s>>>0)/4294967296; }; }
+function createGrid(rows, cols, rnd=Math.random){
+  const grid = Array.from({length:rows}, (_,r)=>Array.from({length:cols}, (_,c)=>({type:CELL.FLOOR})));
+  for (let r=0;r<rows;r++){
+    for (let c=0;c<cols;c++){
+      if (r===0||c===0||r===rows-1||c===cols-1){ grid[r][c].type=CELL.WALL; continue; }
+      if (r%2===0 && c%2===0) grid[r][c].type=CELL.WALL;
+    }
+  }
+  const safe = new Set([
+    '1,1','1,2','2,1',
+    `${rows-2},${cols-2}`,`${rows-2},${cols-3}`,`${rows-3},${cols-2}`,
+    `1,${cols-2}`,`1,${cols-3}`,`2,${cols-2}`,
+    `${rows-2},1`,`${rows-3},1`,`${rows-2},2`
+  ]);
+  for (let r=1;r<rows-1;r++){
+    for (let c=1;c<cols-1;c++){
+      if (grid[r][c].type===CELL.FLOOR && !safe.has(`${r},${c}`)){
+        if (Math.random() < 0.6) grid[r][c].type = CELL.BLOCK;
+      }
+    }
+  }
+  return grid;
+}
+
+// Global lobby/game controller
+const state = {
+  lobby: { status:'waiting', count:0, max:CONFIG.maxPlayers, countdown:0, gateStartAt:0, hardStartAt:0, readyCount:0 },
+  game: null,
+  nextPlayerId: 1,
+  // Session management
+  sessions: new Map(), // sid -> { id, nick, input, alive, ready }
+  wsToSid: new Map(), // ws -> sid
+  pendingCleanup: new Map(), // sid -> timeoutId
+};
+
+function broadcast(obj){ const msg = JSON.stringify(obj); wss.clients.forEach(c=>{ if(c.readyState===1) c.send(msg); }); }
+function lobbyPayload(){
+  const players = [...state.sessions.values()].map(c=>({ id:c.id, nick:c.nick, ready:!!c.ready }));
+  return { type:'lobby', ...state.lobby, players };
+}
+function send(ws,obj){ if(ws.readyState===1) ws.send(JSON.stringify(obj)); }
+function makeSid(){ return Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2); }
+function now(){ return Date.now(); }
+
+function resetLobbyTimers(){
+  state.lobby.status='waiting';
+  state.lobby.countdown=0;
+  state.lobby.readyCount=0;
+  state.lobby.gateStartAt = now();
+  state.lobby.hardStartAt = 0;
+  // reset ready flags
+  state.sessions.forEach(c=>{ c.ready=false; });
+}
+
+function tryStartCountdown(){
+  // Disabled auto-start; game begins when all connected players click Start (ready)
+  return;
+}
+
+function tickLobby(){
+  // No-op for auto countdown; keep broadcasting state if needed.
+}
+
+function startGame(){
+  // Initialize game state
+  const players = Array.from(state.sessions.values()).slice(0, CONFIG.maxPlayers).map((c,i)=>({
+    id: c.id,
+    nick: c.nick,
+    r: i===0?1 : i===1?1 : i===2?CONFIG.rows-2 : CONFIG.rows-2,
+    c: i===0?1 : i===1?CONFIG.cols-2 : i===2?1 : CONFIG.cols-2,
+    lives: 3,
+    powers: { bombs:1, range:1, speed:0 },
+    dead:false,
+    invUntil:0
+  }));
+  const grid = createGrid(CONFIG.rows, CONFIG.cols);
+  state.game = { grid, players, bombs:[], flames:[], time: '00:00', startAt: now(), paused:false };
+  state.lobby.status='started'; state.lobby.countdown=0;
+  broadcast({ type:'lobby', ...state.lobby });
+  broadcast({ type:'start' });
+}
+
+function endGameIfNeeded(){
+  if (!state.game) return;
+  const alive = state.game.players.filter(p=>!p.dead);
+  if (alive.length <= 1){
+    // Reset to lobby
+    state.game = null;
+    resetLobbyTimers();
+    broadcast({ type:'lobby', ...state.lobby });
+  }
+}
+
+function formatTime(ms){ const s=Math.floor(ms/1000); const m=String(Math.floor(s/60)).padStart(2,'0'); const ss=String(s%60).padStart(2,'0'); return `${m}:${ss}`; }
+
+function canWalk(grid, r,c){ return grid[r] && grid[r][c] && grid[r][c].type===CELL.FLOOR && !hasBombAt(r,c); }
+function hasBombAt(r,c){ return state.game.bombs.some(b=>b.r===r && b.c===c); }
+
+function tickGame(dt){
+  const g = state.game; if (!g) return;
+  if (g.paused) return;
+  // Update time
+  g.time = formatTime(now() - g.startAt);
+  // Apply inputs
+  const speedTilesPerMs = (CONFIG.baseSpeed + 2*0.5)/1000; // simple constant speed; power-up increases ignored for simplicity
+  g.players.forEach(p=>{
+    const client = [...state.sessions.values()].find(c=>c.id===p.id);
+    if (!client || p.dead) return;
+    const inp = client.input || {};
+    let dr=0, dc=0; if(inp.up) dr=-1; else if(inp.down) dr=1; if(inp.left) dc=-1; else if(inp.right) dc=1;
+    if (dr!==0 || dc!==0){
+      // attempt move; restrict to cardinal and discrete tiles for DOM grid
+      const nr = p.r + dr; const nc = p.c + dc;
+      if (canWalk(g.grid, nr, nc)) { p.r = nr; p.c = nc; }
+    }
+    if (inp.bomb){
+      // place bomb if capacity allows and no bomb present
+      const bombsByP = g.bombs.filter(b=>b.owner===p.id).length;
+      if (bombsByP < p.powers.bombs && !hasBombAt(p.r,p.c)){
+        g.bombs.push({ r:p.r, c:p.c, owner:p.id, at: now(), fuse: CONFIG.bombFuseMs });
+      }
+    }
+  });
+  // Update bombs
+  const toExplode = g.bombs.filter(b => now() - b.at >= b.fuse);
+  toExplode.forEach(b => explodeBomb(g, b));
+  g.bombs = g.bombs.filter(b => now() - b.at < b.fuse);
+  // Clear expired flames
+  g.flames = g.flames.filter(f => now() - f.at < CONFIG.flameMs);
+  // Damage players
+  g.players.forEach(p=>{
+    if (p.dead) return;
+    const onFlame = g.flames.some(f => f.r===p.r && f.c===p.c);
+    if (onFlame && now() >= p.invUntil){
+      p.lives -= 1; p.invUntil = now() + 1000;
+      if (p.lives <= 0){ p.dead = true; }
+    }
+  });
+
+  endGameIfNeeded();
+}
+
+function explodeBomb(g, b){
+  const owner = g.players.find(p=>p.id===b.owner);
+  const range = Math.max(1, owner ? owner.powers.range : 1);
+  const dirs = [ [0,0], [-1,0], [1,0], [0,-1], [0,1] ];
+  dirs.forEach(([dr,dc], idx)=>{
+    for (let step=0; step<=range; step++){
+      const r = b.r + dr*step, c = b.c + dc*step;
+      if (!g.grid[r] || !g.grid[r][c]) break;
+      const cell = g.grid[r][c];
+      if (cell.type===CELL.WALL) break;
+      // flame
+      g.flames.push({ r, c, at: now() });
+      if (cell.type===CELL.BLOCK){
+        // destroy and maybe drop power-up
+        cell.type = CELL.FLOOR;
+        maybeDropPowerUp(g, r, c);
+        break; // stop in this direction
+      }
+      // chain bombs
+      const other = g.bombs.find(ob=>ob!==b && ob.r===r && ob.c===c);
+      if (other){ other.at = 0; }
+    }
+  });
+}
+
+function maybeDropPowerUp(g, r, c){
+  // 25% chance
+  if (Math.random() < 0.25){
+    // Represent as temporary floor flame that upgrades whoever steps; simplest: instant grant to nearest player on same tile at tick
+    g.flames.push({ r, c, at: now() - 1 }); // visual hint
+    const kinds = ['bombs','range','speed'];
+    const k = kinds[Math.floor(Math.random()*kinds.length)];
+    // mark a pickup entity; for simplicity, grant if a player stands there at tick after this
+    setTimeout(()=>{
+      if (!state.game) return;
+      const pl = state.game.players.find(p=>!p.dead && p.r===r && p.c===c);
+      if (pl){ if (k==='bombs') pl.powers.bombs++; if (k==='range') pl.powers.range++; if (k==='speed') pl.powers.speed++; }
+    }, 100);
+  }
+}
+
+// Networking
+wss.on('connection', (ws, req)=>{
+  const url = new URL(req.url, 'http://localhost');
+  const nick = (url.searchParams.get('nick')||'Player').slice(0,16);
+  let sid = url.searchParams.get('sid');
+  if (!sid) sid = makeSid();
+
+  // If session exists, resume; else create
+  let client = state.sessions.get(sid);
+  if (!client){
+    client = { id: state.nextPlayerId++, nick, input:{}, alive:true, ready:false };
+    state.sessions.set(sid, client);
+  } else {
+    // update nick if provided and different
+    if (nick && nick !== client.nick) client.nick = nick;
+    client.alive = true;
+  }
+
+  // Cancel any pending cleanup for this sid
+  const t = state.pendingCleanup.get(sid);
+  if (t){ clearTimeout(t); state.pendingCleanup.delete(sid); }
+
+  // Bind ws -> sid
+  state.wsToSid.set(ws, sid);
+
+  // Update lobby counts
+  state.lobby.count = state.sessions.size;
+  state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.ready).length;
+
+  // Send personalized payload including yourId and sid
+  send(ws, { ...lobbyPayload(), yourId: client.id, sid });
+  broadcast(lobbyPayload());
+
+  ws.on('message', (data)=>{
+    let msg; try{ msg = JSON.parse(data); }catch(e){ return; }
+    const sid = state.wsToSid.get(ws);
+    const c = sid ? state.sessions.get(sid) : null;
+    if (msg.type==='chat'){
+      const ts = new Date().toLocaleTimeString();
+      broadcast({ type:'chat', nick: c?c.nick:nick, text: String(msg.text).slice(0,300), ts });
+    } else if (msg.type==='input'){
+      if(!c) return; c.input = msg.input||{};
+    } else if (msg.type==='ready'){
+      if(!c) return;
+      if (!c.ready){ c.ready = true; state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.ready).length; }
+      broadcast(lobbyPayload());
+      const playerCount = state.sessions.size;
+      const allReady = playerCount >= 2 && [...state.sessions.values()].every(x=>x.ready);
+      if (allReady && state.lobby.status==='waiting' && !state.game){ startGame(); }
+    } else if (msg.type==='toggle_pause'){
+      if (state.game) { state.game.paused = !state.game.paused; }
+    } else if (msg.type==='restart'){
+      if (!state.game) return;
+      // simple restart to lobby
+      state.game = null; resetLobbyTimers(); broadcast({ type:'lobby', ...state.lobby });
+    }
+  });
+
+  ws.on('close', ()=>{
+    const sid = state.wsToSid.get(ws);
+    state.wsToSid.delete(ws);
+    if (!sid) return;
+    const c = state.sessions.get(sid);
+    if (!c) return;
+    // Mark as temporarily offline and schedule cleanup if no reconnection
+    c.alive = false;
+    // Recompute counts (keep session during grace period)
+    state.lobby.count = state.sessions.size;
+    state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.ready).length;
+    broadcast(lobbyPayload());
+    const timeout = setTimeout(()=>{
+      // If still offline, remove session
+      const cur = state.sessions.get(sid);
+      if (cur && !cur.alive){
+        state.sessions.delete(sid);
+        state.pendingCleanup.delete(sid);
+        state.lobby.count = state.sessions.size;
+        state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.ready).length;
+        broadcast(lobbyPayload());
+        if (state.sessions.size===0){ state.game=null; resetLobbyTimers(); }
+      }
+    }, 10000); // 10s grace period to survive page refresh
+    state.pendingCleanup.set(sid, timeout);
+  });
+});
+
+// Main loops
+let lastTick = Date.now();
+setInterval(()=>{
+  const t = Date.now(); const dt = t - lastTick; lastTick = t;
+  tickLobby();
+  if (state.game) tickGame(dt);
+}, Math.round(1000/CONFIG.tickRate));
+
+setInterval(()=>{
+  if (!state.game) return;
+  // Build snapshot
+  const g = state.game;
+  const snapshot = {
+    rows: CONFIG.rows,
+    cols: CONFIG.cols,
+    cells: g.grid,
+    players: g.players.map(p=>({ id:p.id, r:p.r, c:p.c, lives:p.lives, powers:p.powers, dead:p.dead })),
+    bombs: g.bombs.map(b=>({ r:b.r, c:b.c })),
+    flames: g.flames.map(f=>({ r:f.r, c:f.c })),
+    time: g.time,
+    paused: g.paused,
+    hud: { score: 0 }
+  };
+  wss.clients.forEach(ws=>{
+    const sid = state.wsToSid.get(ws);
+    if (!sid) return;
+    const client = state.sessions.get(sid);
+    if (!client) return;
+    const you = g.players.find(p=>p.id===client.id) || null;
+    send(ws, { type:'snapshot', state: { ...snapshot, you } });
+  });
+}, Math.round(1000/CONFIG.snapshotRate));
+
+resetLobbyTimers();
+
+server.listen(PORT, ()=>{
+  console.log('Server listening on http://localhost:'+PORT);
+});
+
+// Start a livereload server that watches the project files
+// This triggers the browser to refresh on HTML/CSS/JS changes
+try {
+  const liveReloadServer = livereload.createServer({
+    exts: ['html','css','js'],
+    delay: 100,
+  });
+  liveReloadServer.watch(path.join(__dirname, '..'));
+  liveReloadServer.server.once('connection', () => {
+    setTimeout(() => liveReloadServer.refresh('/'), 50);
+  });
+  console.log('LiveReload server is running');
+} catch (e) {
+  // Optional: if livereload isn't installed, don't crash the app
+  console.warn('LiveReload not active (optional). Install dev deps to enable.');
+}
