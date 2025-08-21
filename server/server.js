@@ -67,11 +67,14 @@ const state = {
   sessions: new Map(), // sid -> { id, nick, input, alive, ready }
   wsToSid: new Map(), // ws -> sid
   pendingCleanup: new Map(), // sid -> timeoutId
+  chat: [], // persistent chat log while users are connected
 };
 
 function broadcast(obj){ const msg = JSON.stringify(obj); wss.clients.forEach(c=>{ if(c.readyState===1) c.send(msg); }); }
 function lobbyPayload(){
-  const players = [...state.sessions.values()].map(c=>({ id:c.id, nick:c.nick, ready:!!c.ready }));
+  const players = [...state.sessions.values()]
+    .filter(c=>c.alive)
+    .map(c=>({ id:c.id, nick:c.nick, ready:!!c.ready }));
   return { type:'lobby', ...state.lobby, players };
 }
 function send(ws,obj){ if(ws.readyState===1) ws.send(JSON.stringify(obj)); }
@@ -88,6 +91,14 @@ function resetLobbyTimers(){
   state.sessions.forEach(c=>{ c.ready=false; });
 }
 
+function addChatEntry(nick, text, id){
+  const entry = { id: id||null, nick, text: String(text).slice(0,300), ts: new Date().toLocaleTimeString() };
+  state.chat.push(entry);
+  // cap history
+  if (state.chat.length > 200) state.chat = state.chat.slice(-200);
+  broadcast({ type:'chat', ...entry });
+}
+
 function tryStartCountdown(){
   // Disabled auto-start; game begins when all connected players click Start (ready)
   return;
@@ -99,7 +110,10 @@ function tickLobby(){
 
 function startGame(){
   // Initialize game state
-  const players = Array.from(state.sessions.values()).slice(0, CONFIG.maxPlayers).map((c,i)=>({
+  const players = Array.from(state.sessions.values())
+    .filter(c=>c.alive)
+    .slice(0, CONFIG.maxPlayers)
+    .map((c,i)=>({
     id: c.id,
     nick: c.nick,
     r: i===0?1 : i===1?1 : i===2?CONFIG.rows-2 : CONFIG.rows-2,
@@ -243,11 +257,13 @@ wss.on('connection', (ws, req)=>{
   state.wsToSid.set(ws, sid);
 
   // Update lobby counts
-  state.lobby.count = state.sessions.size;
-  state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.ready).length;
+  state.lobby.count = [...state.sessions.values()].filter(x=>x.alive).length;
+  state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.alive && x.ready).length;
 
   // Send personalized payload including yourId and sid
   send(ws, { ...lobbyPayload(), yourId: client.id, sid });
+  // Send chat history to the newly connected client
+  send(ws, { type:'chat_init', log: state.chat });
   broadcast(lobbyPayload());
 
   ws.on('message', (data)=>{
@@ -255,16 +271,15 @@ wss.on('connection', (ws, req)=>{
     const sid = state.wsToSid.get(ws);
     const c = sid ? state.sessions.get(sid) : null;
     if (msg.type==='chat'){
-      const ts = new Date().toLocaleTimeString();
-      broadcast({ type:'chat', nick: c?c.nick:nick, text: String(msg.text).slice(0,300), ts });
+      addChatEntry(c?c.nick:nick, msg.text, c?c.id:null);
     } else if (msg.type==='input'){
       if(!c) return; c.input = msg.input||{};
     } else if (msg.type==='ready'){
       if(!c) return;
-      if (!c.ready){ c.ready = true; state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.ready).length; }
+      if (!c.ready){ c.ready = true; state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.alive && x.ready).length; }
       broadcast(lobbyPayload());
-      const playerCount = state.sessions.size;
-      const allReady = playerCount >= 2 && [...state.sessions.values()].every(x=>x.ready);
+      const playerCount = [...state.sessions.values()].filter(x=>x.alive).length;
+      const allReady = playerCount >= 2 && [...state.sessions.values()].filter(x=>x.alive).every(x=>x.ready);
       if (allReady && state.lobby.status==='waiting' && !state.game){ startGame(); }
     } else if (msg.type==='toggle_pause'){
       if (state.game) { state.game.paused = !state.game.paused; }
@@ -284,8 +299,8 @@ wss.on('connection', (ws, req)=>{
     // Mark as temporarily offline and schedule cleanup if no reconnection
     c.alive = false;
     // Recompute counts (keep session during grace period)
-    state.lobby.count = state.sessions.size;
-    state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.ready).length;
+    state.lobby.count = [...state.sessions.values()].filter(x=>x.alive).length;
+    state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.alive && x.ready).length;
     broadcast(lobbyPayload());
     const timeout = setTimeout(()=>{
       // If still offline, remove session
@@ -293,10 +308,10 @@ wss.on('connection', (ws, req)=>{
       if (cur && !cur.alive){
         state.sessions.delete(sid);
         state.pendingCleanup.delete(sid);
-        state.lobby.count = state.sessions.size;
-        state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.ready).length;
+        state.lobby.count = [...state.sessions.values()].filter(x=>x.alive).length;
+        state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.alive && x.ready).length;
         broadcast(lobbyPayload());
-        if (state.sessions.size===0){ state.game=null; resetLobbyTimers(); }
+        if (state.sessions.size===0){ state.game=null; resetLobbyTimers(); state.chat = []; }
       }
     }, 10000); // 10s grace period to survive page refresh
     state.pendingCleanup.set(sid, timeout);

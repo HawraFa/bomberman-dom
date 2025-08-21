@@ -18,7 +18,7 @@
 
   // Store
   const store = createStore({
-    nick: '',
+    nick: localStorage.getItem('nick') || '',
     sid: localStorage.getItem('sid') || null,
     connected: false,
     ws: null,
@@ -50,7 +50,8 @@
       // Auto-reconnect while we have a session id
       const s = store.getState();
       const hasSid = s.sid || localStorage.getItem('sid');
-      if (hasSid){
+      const isActiveRoute = (location.hash==="#/lobby" || location.hash==="#/game");
+      if (hasSid && isActiveRoute){
         if (reconnectTimer) clearTimeout(reconnectTimer);
         reconnectTimer = setTimeout(()=>{
           wsConnect(s.nick || 'Player', s.sid || localStorage.getItem('sid'));
@@ -63,7 +64,9 @@
       if (msg.type==='lobby'){
         const { count, max, status, countdown, readyCount, players=[], yourId } = msg;
         const curLobby = store.getState().lobby;
-        const nextLobby = { ...curLobby, count, max, status, countdown, readyCount, players };
+        // derive myReady from server players list for this client
+        const derivedMyReady = (yourId != null) ? !!(players.find(p=>p.id===yourId)?.ready) : curLobby.myReady;
+        const nextLobby = { ...curLobby, count, max, status, countdown, readyCount, players, myReady: derivedMyReady };
         if (yourId != null) nextLobby.yourId = yourId;
         const updates = { lobby: nextLobby };
         if (msg.sid && msg.sid !== store.getState().sid){
@@ -71,8 +74,12 @@
           try { localStorage.setItem('sid', msg.sid); } catch {}
         }
         store.setState(updates);
+      } else if (msg.type==='chat_init'){
+        const log = Array.isArray(msg.log) ? msg.log.slice(-200) : [];
+        store.setState({ chat: log });
+        setTimeout(()=>{ const el=document.getElementById('chat-log'); if(el) el.scrollTop=el.scrollHeight; },0);
       } else if (msg.type==='chat'){
-        const entry = { nick: msg.nick, text: msg.text, ts: msg.ts };
+        const entry = { id: msg.id || null, nick: msg.nick, text: msg.text, ts: msg.ts };
         const chat = store.getState().chat.slice(-199).concat(entry);
         store.setState({ chat });
         // auto-scroll
@@ -129,6 +136,7 @@
     function join(){
       if(!nick || !nick.trim()) return;
       const clean = nick.trim();
+      try { localStorage.setItem('nick', clean); } catch {}
       store.setState({ nick: clean, lobby: { ...store.getState().lobby, myReady:false } });
       wsConnect(clean);
       router.navigate('/lobby');
@@ -163,9 +171,10 @@
         })
       ),
       h('div', {}, Button({ label: startLabel, onclick: onReady, disabled: !canStart })),
-      Chat({ log: st.chat, onSend }),
+      Chat({ log: st.chat, onSend, yourId }),
       Button({label:'Leave', onclick:()=>{ 
         try{ localStorage.removeItem('sid'); }catch{}
+        try{ localStorage.removeItem('nick'); }catch{}
         const ws = st.ws;
         // Reset all client-side state to pristine Home
         const freshLobby = { count: 0, max: 4, status: 'waiting', countdown: 0, readyCount: 0, myReady: false, players: [], yourId: null };
@@ -204,11 +213,21 @@
   function draw(){ render(App()); }
   store.subscribe(draw); router.onChange(draw); window.addEventListener('load', draw);
 
+  // When navigating to Home, ensure we disconnect so user isn't counted
+  router.onChange(()=>{
+    const route = router.current();
+    if (route==='home' || location.hash==="#/"){
+      const st = store.getState();
+      if (st.ws){ try{ st.ws.close(); }catch{} }
+    }
+  });
+
   // Auto-connect on load only if we have a stored session id
   window.addEventListener('load', ()=>{
     const s = store.getState();
     const sid = s.sid || localStorage.getItem('sid');
     const nick = s.nick;
-    if (sid){ wsConnect(nick || 'Player', sid); }
+    const isActiveRoute = (location.hash==="#/lobby" || location.hash==="#/game");
+    if (sid && isActiveRoute){ wsConnect(nick || 'Player', sid); }
   });
 })();

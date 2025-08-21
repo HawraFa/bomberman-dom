@@ -13,11 +13,20 @@
     return h('button', { class: kind, onclick, disabled: disabled?true:null }, label);
   }
 
-  function Chat({log, onSend}){
+  function Chat({log, onSend, yourId}){
     let msg = '';
     return h('div', { class:'col chat', style:{width:'100%'} },
       h('div', { class:'chat-log', id:'chat-log' },
-        log.map(m => h('div', {}, h('span', { class:'small' }, `[${m.ts}] `), h('b', {}, m.nick+': '), m.text))
+        log.map(m => {
+          const isMe = yourId != null && m.id != null && m.id === yourId;
+          const name = isMe ? `${m.nick} (me)` : m.nick;
+          const rowCls = 'msg' + (isMe ? ' me' : '');
+          return h('div', { class: rowCls },
+            h('span', { class:'small' }, `[${m.ts}] `),
+            h('b', {}, name+': '),
+            m.text
+          );
+        })
       ),
       h('div', { class:'chat-input' },
         h('input', { placeholder:'Type a message...', oninput:(e)=>msg=e.target.value, onkeydown:(e)=>{ if(e.key==='Enter' && msg.trim()){ onSend(msg); msg=''; e.target.value=''; } } }),

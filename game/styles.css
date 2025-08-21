@@ -22,6 +22,8 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 .chat{ display:flex; gap:10px; }
 .chat-log{ height: 180px; overflow: auto; border:1px solid #1f2937; border-radius:8px; padding:10px; background:#0b0f17; }
 .chat-input{ display:flex; gap:10px; }
+.msg{ display:flex; gap:6px; margin:4px 0; }
+.msg.me{ justify-content: flex-end; }
 
 /* Game */
 .game-wrap{ display:flex; gap: 16px; align-items:flex-start; }
