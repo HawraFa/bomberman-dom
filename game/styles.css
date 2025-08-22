@@ -53,11 +53,122 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 
 /* Game */
 .game-wrap{ display:flex; gap: var(--gap); align-items:flex-start; flex-wrap: wrap; justify-content:center; }
-.grid{ display:grid; grid-template-columns: repeat(var(--cols), var(--tile)); grid-template-rows: repeat(var(--rows), var(--tile)); gap:0; background:#0b0f17; position:relative; }
+/* Space grid wrapper with faint nebula glow */
+.grid{
+  display:grid; grid-template-columns: repeat(var(--cols), var(--tile)); grid-template-rows: repeat(var(--rows), var(--tile)); gap:0;
+  position:relative; isolation: isolate;
+  background:
+    radial-gradient(120% 90% at 20% 10%, rgba(6,8,20,0.0), rgba(6,8,20,0.65)),
+    radial-gradient(120% 90% at 80% 80%, rgba(14,23,50,0.0), rgba(14,23,50,0.55));
+  box-shadow: 0 0 0 1px rgba(30,58,138,0.25) inset, 0 8px 28px rgba(0,0,0,0.45);
+}
 .cell{ width:var(--tile); height:var(--tile); display:flex; align-items:center; justify-content:center; position:relative; transform: translateZ(0); }
-.wall{ background:#1f2937; box-shadow: inset 0 0 8px rgba(0,0,0,.65); }
-.block{ background:#334155; }
-.floor{ background:#0b0f17; }
+/* Starfield floor tiles */
+.floor{
+  background:
+    radial-gradient(60% 60% at 70% 30%, rgba(255,255,255,0.06) 0 2px, transparent 3px) 8px 10px/ calc(var(--tile)/2) calc(var(--tile)/2) repeat,
+    radial-gradient(60% 60% at 20% 70%, rgba(255,255,255,0.05) 0 2px, transparent 3px) 2px 20px/ calc(var(--tile)/1.8) calc(var(--tile)/1.8) repeat,
+    radial-gradient(120% 120% at 50% 50%, #0b0f17, #05070f 60%);
+  animation: stars-twinkle 3.6s ease-in-out infinite alternate;
+}
+/* Energy pylons as walls */
+.wall{
+  background:
+    /* emissive core tint */
+    linear-gradient(180deg, rgba(59,130,246,0.35), rgba(59,130,246,0.15)) 50% 0/ 100% 100% no-repeat,
+    /* central energy slit */
+    linear-gradient(90deg, transparent 0 44%, rgba(99,102,241,0.55) 45% 55%, transparent 56% 100%) 50% 0/100% 100% no-repeat,
+    /* vertical ribs */
+    repeating-linear-gradient(90deg, rgba(255,255,255,0.05) 0 2px, rgba(255,255,255,0.02) 2px 6px, rgba(0,0,0,0.12) 6px 8px) 0 0/100% 100% no-repeat,
+    /* base body */
+    linear-gradient(90deg, rgba(12,18,34,0.95) 0 0) 0 0/100% 100% no-repeat;
+  box-shadow:
+    0 0 12px rgba(56,189,248,0.25),
+    inset 0 0 10px rgba(14,165,233,0.25),
+    inset 0 2px 0 rgba(255,255,255,0.05);
+  border: 1px solid rgba(56,189,248,0.25);
+  position: relative;
+  /* beveled energy pylon silhouette */
+  clip-path: polygon(12% 0%, 88% 0%, 100% 12%, 100% 88%, 88% 100%, 12% 100%, 0% 88%, 0% 12%);
+  /* subtle ground contact shadow */
+  filter: drop-shadow(0 6px 6px rgba(0,0,0,0.35));
+}
+.wall::before{
+  /* micro texture + beveled edges */
+  content:""; position:absolute; inset:0; pointer-events:none; border-radius:6px;
+  background:
+    /* horizontal scanlines */
+    repeating-linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.03) 2px, transparent 3px, transparent 6px),
+    /* edge bevels */
+    linear-gradient( to bottom, rgba(255,255,255,0.12), rgba(255,255,255,0.0) 20%) top/100% 20% no-repeat,
+    linear-gradient( to top, rgba(0,0,0,0.35), rgba(0,0,0,0.0) 40%) bottom/100% 30% no-repeat,
+    radial-gradient(40% 40% at 0% 0%, rgba(255,255,255,0.10), transparent 70%) left top/40% 40% no-repeat,
+    radial-gradient(40% 40% at 100% 0%, rgba(255,255,255,0.10), transparent 70%) right top/40% 40% no-repeat,
+    radial-gradient(40% 40% at 0% 100%, rgba(0,0,0,0.25), transparent 70%) left bottom/40% 40% no-repeat,
+    radial-gradient(40% 40% at 100% 100%, rgba(0,0,0,0.25), transparent 70%) right bottom/40% 40% no-repeat;
+  mix-blend-mode: overlay;
+}
+.wall::after{
+  content:""; position:absolute; inset:12%; border-radius:6px;
+  background:
+    linear-gradient(180deg, rgba(99,102,241,0.8), rgba(14,165,233,0.65)),
+    /* scanning pulse */
+    linear-gradient(180deg, transparent 0 40%, rgba(255,255,255,0.25) 50%, transparent 60%);
+  background-size: 100% 100%, 100% 300%;
+  background-position: 0 0, 0 -200%;
+  filter: blur(8px); opacity: .22; pointer-events:none;
+  animation: energy-flow 2.2s ease-in-out infinite alternate, energy-scan 3.6s linear infinite;
+}
+/* Asteroid blocks with rocky texture */
+.block{
+  background:
+    /* top-face highlight */
+    linear-gradient(180deg, rgba(255,255,255,0.10), rgba(255,255,255,0.00) 35%) 0 0/100% 100% no-repeat,
+    /* face variation */
+    conic-gradient(from 20deg, #3b3b46, #515164, #3f3f52, #2e2e3a, #3b3b46) 50% 50%/ 120% 120% no-repeat,
+    /* base rock tone */
+    linear-gradient(180deg, #3b4157, #2b3147);
+  border: 1px solid rgba(0,0,0,0.45);
+  box-shadow:
+    inset 0 -8px 14px rgba(0,0,0,0.50),
+    inset 0 2px 6px rgba(255,255,255,0.06),
+    0 6px 12px rgba(0,0,0,0.35);
+  position: relative;
+  /* irregular asteroid chunk silhouette */
+  clip-path: polygon(10% 8%, 30% 2%, 56% 6%, 82% 14%, 94% 30%, 92% 52%, 80% 78%, 54% 92%, 30% 90%, 10% 72%, 4% 50%, 8% 28%);
+  /* subtle ground contact shadow */
+  filter: drop-shadow(0 8px 7px rgba(0,0,0,0.35));
+}
+.block::before{
+  /* craters */
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:
+    radial-gradient(circle at 30% 30%, rgba(0,0,0,0.35) 0 30%, transparent 31%),
+    radial-gradient(circle at 68% 46%, rgba(0,0,0,0.28) 0 22%, transparent 23%),
+    radial-gradient(circle at 58% 72%, rgba(0,0,0,0.32) 0 18%, transparent 19%),
+    /* fine grain */
+    radial-gradient(1px 1px at 20% 65%, rgba(255,255,255,0.05), transparent 2px),
+    radial-gradient(1px 1px at 65% 30%, rgba(255,255,255,0.04), transparent 2px),
+    radial-gradient(1px 1px at 45% 80%, rgba(255,255,255,0.03), transparent 2px);
+  opacity:.8;
+}
+.block::after{
+  /* chipped edges + AO pocketing */
+  content:""; position:absolute; inset:0; pointer-events:none; border-radius: 2px;
+  background:
+    conic-gradient(from 0deg, rgba(255,255,255,0.10), transparent 12%, transparent 42%, rgba(255,255,255,0.05) 52%, transparent 62%, rgba(0,0,0,0.28) 82%, transparent 100%),
+    radial-gradient(60% 24% at 50% 100%, rgba(0,0,0,0.55), transparent 75%);
+  mix-blend-mode: overlay;
+}
+@keyframes energy-flow{ from{ opacity:.18; transform: scale(0.985); } to{ opacity:.30; transform: scale(1.02); } }
+@keyframes energy-scan{ to{ background-position: 0, 0 200%; } }
+
+/* Minor per-tile variation to reduce uniformity */
+.grid .cell.wall:nth-of-type(4n){ filter: hue-rotate(4deg) saturate(1.02) drop-shadow(0 6px 6px rgba(0,0,0,0.35)); }
+.grid .cell.wall:nth-of-type(6n){ filter: hue-rotate(-4deg) brightness(1.03) drop-shadow(0 6px 6px rgba(0,0,0,0.35)); }
+.grid .cell.block:nth-of-type(3n){ filter: brightness(0.96) contrast(1.02) drop-shadow(0 8px 7px rgba(0,0,0,0.35)); }
+.grid .cell.block:nth-of-type(5n){ filter: brightness(1.02) saturate(0.98) drop-shadow(0 8px 7px rgba(0,0,0,0.35)); }
+@keyframes stars-twinkle{ from{ filter: brightness(1) saturate(1); } to{ filter: brightness(1.15) saturate(1.05); } }
 /* Player sprite */
 .player{
   /* Game-like sprite built with layered gradients */
