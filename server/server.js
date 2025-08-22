@@ -3,18 +3,18 @@ const path = require('path');
 const express = require('express');
 const http = require('http');
 const WebSocket = require('ws');
-const livereload = require('livereload');
 const connectLivereload = require('connect-livereload');
+const { PORT, LR_PORT, ENABLE_LR, CONFIG } = require('./config');
+const { startHttpServer } = require('./httpStart');
+const { startLiveReload } = require('./liveReload');
 
 const app = express();
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server, path: '/ws' });
 
-const PORT = process.env.PORT || 3000;
-
 // Live-reload (development): inject livereload script and watch files
 // Safe to leave in production; the middleware injects only when LR server is present
-app.use(connectLivereload());
+app.use(connectLivereload({ port: LR_PORT }));
 
 // Static files
 app.use(express.static(path.join(__dirname, '..')));
@@ -26,11 +26,6 @@ app.get('/favicon.ico', (_req, res)=>{
 });
 
 // ---- Game and Lobby State ----
-const CONFIG = Object.freeze({
-  // Standard Bomberman board: 11 rows (height) x 13 cols (width)
-  rows: 11, cols: 13, maxPlayers: 4, baseSpeed: 4, // tiles/s
-  bombFuseMs: 2000, flameMs: 500, tickRate: 60, snapshotRate: 10
-});
 
 const CELL = { WALL:'wall', BLOCK:'block', FLOOR:'floor' };
 
@@ -153,16 +148,18 @@ function tickGame(dt){
   // Update time
   g.time = formatTime(now() - g.startAt);
   // Apply inputs
-  const speedTilesPerMs = (CONFIG.baseSpeed + 2*0.5)/1000; // simple constant speed; power-up increases ignored for simplicity
+  const steps = Math.max(1, CONFIG.moveStepsPerTick|0);
   g.players.forEach(p=>{
     const client = [...state.sessions.values()].find(c=>c.id===p.id);
     if (!client || p.dead) return;
     const inp = client.input || {};
     let dr=0, dc=0; if(inp.up) dr=-1; else if(inp.down) dr=1; if(inp.left) dc=-1; else if(inp.right) dc=1;
     if (dr!==0 || dc!==0){
-      // attempt move; restrict to cardinal and discrete tiles for DOM grid
-      const nr = p.r + dr; const nc = p.c + dc;
-      if (canWalk(g.grid, nr, nc)) { p.r = nr; p.c = nc; }
+      // attempt multiple discrete moves this tick for higher speed
+      for (let s=0; s<steps; s++){
+        const nr = p.r + dr; const nc = p.c + dc;
+        if (canWalk(g.grid, nr, nc)) { p.r = nr; p.c = nc; } else { break; }
+      }
     }
     if (inp.bomb){
       // place bomb if capacity allows and no bomb present
@@ -355,23 +352,10 @@ setInterval(()=>{
 
 resetLobbyTimers();
 
-server.listen(PORT, ()=>{
-  console.log('Server listening on http://localhost:'+PORT);
+// Boot sequence: start HTTP first, then LiveReload
+startHttpServer(server, PORT).then(()=>{
+  startLiveReload({ LR_PORT, ENABLE_LR, rootDir: path.join(__dirname, '..') });
+}).catch((err)=>{
+  console.error('Failed to start server:', err);
+  // Do not exit hard under nodemon; just log. Nodemon will restart on changes.
 });
-
-// Start a livereload server that watches the project files
-// This triggers the browser to refresh on HTML/CSS/JS changes
-try {
-  const liveReloadServer = livereload.createServer({
-    exts: ['html','css','js'],
-    delay: 100,
-  });
-  liveReloadServer.watch(path.join(__dirname, '..'));
-  liveReloadServer.server.once('connection', () => {
-    setTimeout(() => liveReloadServer.refresh('/'), 50);
-  });
-  console.log('LiveReload server is running');
-} catch (e) {
-  // Optional: if livereload isn't installed, don't crash the app
-  console.warn('LiveReload not active (optional). Install dev deps to enable.');
-}
