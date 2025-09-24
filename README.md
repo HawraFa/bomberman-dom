@@ -63,6 +63,8 @@ Open multiple browser windows (or private windows) to simulate multiple players.
 - Score is placeholder; extend for kills/block destruction.
 - This implementation focuses on correctness, performance, and code clarity without external frameworks.
 
-## License
-
-MIT
+## Done By 
+- Maryam Ali 
+- 
+- 
+- 
