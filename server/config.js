@@ -1,6 +1,6 @@
 // Centralized configuration for server and game
 const PORT = Number(process.env.PORT) || 3009;
-const LR_PORT = Number(process.env.LR_PORT) || 35729;
+const LR_PORT = Number(process.env.LR_PORT) || 35730;
 const ENABLE_LR = String(process.env.ENABLE_LR || 'true').toLowerCase() !== 'false';
 
 const CONFIG = Object.freeze({

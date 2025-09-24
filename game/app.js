@@ -1,15 +1,14 @@
-// App bootstrap: routing, state, WebSocket client, rendering
-(function(){
-  const { h, createRenderer, createStore, createRouter } = MF;
-  const { TextInput, Button, Chat, HUD, Grid, PausedOverlay } = Components;
-  const { INPUT, DEFAULT_CONFIG, emptyClientState, interpolatePlayers } = GameLogic;
-  const { createFPSMeter } = Utils;
+// App bootstrap: routing, state, WebSocket client, rendering (ES module)
+import { h, createRenderer, createState as createStore, createRouter } from './mf.js';
+import { TextInput, Button, Chat, HUD, Grid, PausedOverlay } from './components.js';
+import { INPUT, DEFAULT_CONFIG, emptyClientState, interpolatePlayers } from './gameLogic.js';
+import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
   const root = document.getElementById('app');
   const render = createRenderer(root);
 
   // Audio: lightweight WebAudio SFX
-  const audio = Utils.createAudio();
+  const audio = createAudio();
   // Initialize on first user gesture to satisfy autoplay policies
   (function initAudioOnGesture(){
     let armed = true;
@@ -113,10 +112,8 @@
   function send(ws, payload){ try{ ws && ws.readyState===1 && ws.send(JSON.stringify(payload)); }catch(e){} }
 
   // Input handling and RAF loop
-  const keyboard = Utils.createKeyboard(window);
+  const keyboard = createKeyboard(window);
   const fpsm = createFPSMeter();
-  const TARGET_FPS = 60;
-  const MS_PER_UPDATE = 1000 / TARGET_FPS; // ~16.67ms
   let lastFrameTime = 0;
 
   function frame(ts){
@@ -307,4 +304,4 @@
     const isActiveRoute = (location.hash==="#/lobby" || location.hash==="#/game");
     if (sid && isActiveRoute){ wsConnect(nick, sid); }
   });
-})();
+

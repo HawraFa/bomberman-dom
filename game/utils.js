@@ -1,16 +1,15 @@
-// Utilities: RNG, grid generation, keyboard, and FPS meter
-(function(global){
-  function rng(seed){
+// Utilities: RNG, grid generation, keyboard, FPS meter, and audio (ES module)
+export function rng(seed){
     let s = seed >>> 0;
     return function(){
       // xorshift32
       s ^= s << 13; s ^= s >>> 17; s ^= s << 5;
       return (s >>> 0) / 4294967296;
     };
-  }
+}
 
   // Minimal WebAudio space-y SFX generator (no external assets)
-  function createAudio(){
+export function createAudio(){
     let ctx = null;
     let enabled = false;
     let master;
@@ -189,17 +188,17 @@
       musicDuck,
       musicVolume,
     };
-  }
+}
 
-  function shuffle(arr, rnd=Math.random){
+export function shuffle(arr, rnd=Math.random){
     for (let i=arr.length-1;i>0;i--){
       const j = Math.floor(rnd()*(i+1));
       [arr[i], arr[j]] = [arr[j], arr[i]];
     }
     return arr;
-  }
+}
 
-  function createGrid(rows, cols, rnd=Math.random){
+export function createGrid(rows, cols, rnd=Math.random){
     // cell types: 'wall', 'block', 'floor'
     const grid = Array.from({length:rows}, (_,r)=>Array.from({length:cols}, (_,c)=>({type:'floor'})));
     // permanent walls at every other cell starting from (1,1)
@@ -224,10 +223,10 @@
       }
     }
     return grid;
-  }
+}
 
   // Keyboard manager with smooth controls
-  function createKeyboard(target=window){
+export function createKeyboard(target=window){
     const pressed = new Set();
     const listenersDown = new Map();
     const listenersUp = new Map();
@@ -241,10 +240,10 @@
       onKeyDown: (k, fn)=>{ const a=listenersDown.get(k)||[]; a.push(fn); listenersDown.set(k,a); return ()=>{ const i=a.indexOf(fn); if(i>-1)a.splice(i,1); }; },
       onKeyUp: (k, fn)=>{ const a=listenersUp.get(k)||[]; a.push(fn); listenersUp.set(k,a); return ()=>{ const i=a.indexOf(fn); if(i>-1)a.splice(i,1); }; }
     };
-  }
+}
 
   // Simple FPS meter
-  function createFPSMeter(){
+export function createFPSMeter(){
     let last = performance.now();
     let frames = 0;
     let fps = 60;
@@ -259,7 +258,4 @@
       },
       get(){ return fps; }
     };
-  }
-
-  global.Utils = { rng, shuffle, createGrid, createKeyboard, createFPSMeter, createAudio };
-})(window);
+}

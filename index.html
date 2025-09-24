@@ -14,15 +14,12 @@
   <!-- Background layer (sits behind the app) -->
   <div id="live-bg" aria-hidden="true"></div>
   <div id="app"></div>
-  <script src="framework/index.js"></script>
   <script>
     // Always use the current page origin so it targets the latest running server/port
     window.__SERVER_ORIGIN__ = location.origin;
   </script>
-  <script src="game/utils.js"></script>
-  <script src="game/components.js"></script>
-  <script src="game/gameLogic.js"></script>
-  <script src="game/app.js"></script>
+  <!-- App entry as ES module (imports mf.js, utils.js, gameLogic.js, components.js) -->
+  <script type="module" src="game/app.js"></script>
   <!-- Initialize live wallpaper after page scripts load -->
   <script>
     (function initLiveWallpaper(){
