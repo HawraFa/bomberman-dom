@@ -1,0 +1,6 @@
+/* Main stylesheet - imports all modular CSS files */
+@import url('./variables.css');
+@import url('./base.css');
+@import url('./animations.css');
+@import url('./components.css');
+@import url('./utilities.css');

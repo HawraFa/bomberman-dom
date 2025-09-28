@@ -1,0 +1,138 @@
+/* Animation Keyframes and Effects */
+
+@keyframes hue-cycle {
+  0%   { filter: blur(12px) saturate(105%) hue-rotate(0deg); }
+  50%  { filter: blur(12px) saturate(105%) hue-rotate(180deg); }
+  100% { filter: blur(12px) saturate(105%) hue-rotate(360deg); }
+}
+
+@keyframes underline-shimmer {
+    0% { background-position: 0% 0; }
+    100% { background-position: 200% 0; }
+}
+
+@keyframes focus-pulse {
+    0%, 100% { box-shadow: 0 2px 10px rgba(0,0,0,0.06), 0 20px 40px rgba(0,0,0,0.08), 0 0 0 3px rgba(124,31,31,0.05); }
+    50% { box-shadow: 0 3px 14px rgba(0,0,0,0.07), 0 22px 44px rgba(0,0,0,0.09), 0 0 0 4px rgba(124,31,31,0.06); }
+}
+
+@keyframes sheen {
+    0% { transform: translateX(-120%); opacity: 0; }
+    20% { opacity: 1; }
+    100% { transform: translateX(120%); opacity: 0; }
+}
+
+@keyframes btn-pulse {
+    0% { box-shadow: 0 6px 14px rgba(124,31,31,0.18); }
+    50% { box-shadow: 0 10px 18px rgba(124,31,31,0.22); }
+    100% { box-shadow: 0 6px 14px rgba(124,31,31,0.18); }
+}
+
+@keyframes aurora-shift {
+  0% {
+    /* scale only; translate handled by parallax vars */
+    transform: scale(1);
+    background-position: 0 0, 0 0, 0 0, 0 0;
+  }
+  50% {
+    transform: scale(1.01);
+    background-position: -3% 2%, 2% -3%, -2% 3%, 0 0;
+  }
+  100% {
+    transform: scale(1.015);
+    background-position: -6% 4%, 4% -6%, -4% 6%, 0 0;
+  }
+}
+
+@keyframes bg-flow {
+    0% {
+        background-position: 42% -18%, 128% 22%, 50% 108%, 50% 50%, 0 0, 0 0, 0 0, 0 0;
+    }
+    25% {
+        background-position: 38% -22%, 132% 18%, 52% 112%, 50% 50%, 15px 15px, 6px 6px, 0 0, 0 0;
+    }
+    50% {
+        background-position: 46% -15%, 125% 28%, 48% 105%, 50% 50%, 30px 30px, 12px 12px, 0 0, 0 0;
+    }
+    75% {
+        background-position: 44% -20%, 130% 24%, 51% 110%, 50% 50%, 45px 45px, 18px 18px, 0 0, 0 0;
+    }
+    100% {
+        background-position: 40% -25%, 135% 20%, 49% 115%, 50% 50%, 60px 60px, 24px 24px, 0 0, 0 0;
+    }
+}
+
+@keyframes aurora-flow {
+    0% {
+        background-position: 8% 18%, 92% 12%, 50% 95%, 30% 70%, 70% 30%;
+        transform: scale(1.02) rotate(0deg);
+    }
+    33% {
+        background-position: 12% 22%, 88% 8%, 48% 98%, 35% 65%, 65% 35%;
+        transform: scale(1.025) rotate(0.5deg);
+    }
+    66% {
+        background-position: 6% 15%, 94% 15%, 52% 92%, 25% 75%, 75% 25%;
+        transform: scale(1.015) rotate(-0.3deg);
+    }
+    100% {
+        background-position: 10% 20%, 90% 10%, 50% 96%, 32% 68%, 68% 32%;
+        transform: scale(1.03) rotate(0.2deg);
+    }
+}
+
+@keyframes aurora-pulse {
+    0% {
+        filter: blur(16px) saturate(110%) contrast(105%) hue-rotate(0deg) brightness(1);
+    }
+    50% {
+        filter: blur(18px) saturate(115%) contrast(108%) hue-rotate(5deg) brightness(1.02);
+    }
+    100% {
+        filter: blur(14px) saturate(105%) contrast(102%) hue-rotate(-3deg) brightness(0.98);
+    }
+}
+
+@keyframes border-sweep {
+    0% { background-position: 0% 0; }
+    100% { background-position: 200% 0; }
+}
+
+@keyframes input-sheen {
+    0% { background-position: -100% 0; }
+    100% { background-position: 200% 0; }
+}
+
+@keyframes float-dots {
+  0% {
+    background-position: 0 0, 0 0, 0 0;
+    transform: translateY(0);
+  }
+  50% {
+    background-position: 20px -30px, -15px 25px, 10px -20px;
+  }
+  100% {
+    background-position: 40px -60px, -30px 50px, 20px -40px;
+    transform: translateY(-2px);
+  }
+}
+
+/* Subtle pop for the checkmark when toggled */
+@keyframes tick-pop {
+    0% { transform: scale(0.96); filter: saturate(0.9); }
+    60% { transform: scale(1.03); filter: saturate(1.05); }
+    100% { transform: scale(1); filter: saturate(1); }
+}
+
+/* Accessibility: reduce motion if the user requests it */
+@media (prefers-reduced-motion: reduce) {
+    .todoapp h1::after,
+    .todoapp:focus-within,
+    .filters li a:hover::before,
+    .btn-primary:hover,
+    .input-container:focus-within .new-todo,
+    body,
+    body::after {
+        animation: none !important;
+    }
+}

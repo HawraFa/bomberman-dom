@@ -1,0 +1,654 @@
+/* TodoMVC Component Styles */
+
+.todoapp {
+    /* Professional glass card */
+    background: linear-gradient(180deg, rgba(255,255,255,0.86), rgba(255,255,255,0.82));
+    margin: 48px auto 48px auto;
+    max-width: clamp(360px, 92vw, 900px);
+    position: relative;
+    box-shadow: 0 8px 26px rgba(0,0,0,0.08), 0 16px 44px rgba(0,0,0,0.06);
+    border: 1px solid rgba(255,255,255,0.55);
+    outline: 1px solid rgba(0,0,0,0.03);
+    border-radius: 14px;
+    overflow: hidden;
+    -webkit-backdrop-filter: saturate(140%) blur(6px);
+    backdrop-filter: saturate(140%) blur(6px);
+    transition: box-shadow .25s ease, transform .25s ease;
+}
+
+.todoapp:hover {
+    box-shadow: 0 10px 28px rgba(0,0,0,0.10), 0 22px 48px rgba(0,0,0,0.07);
+    transform: translateY(-2px);
+}
+
+/* Subtle focus glow when interacting inside the box */
+.todoapp:focus-within {
+    box-shadow: 0 2px 10px rgba(0,0,0,0.06), 0 20px 40px rgba(0,0,0,0.08), 0 0 0 3px rgba(124,31,31,0.05);
+    border-color: rgba(124,31,31,0.25);
+    animation: focus-pulse 900ms ease-out 1 both;
+}
+
+.todoapp input::-webkit-input-placeholder {
+    font-style: italic;
+    font-weight: 300;
+    color: #e6e6e6;
+}
+
+.todoapp input::-moz-placeholder {
+    font-style: italic;
+    font-weight: 300;
+    color: #e6e6e6;
+}
+
+.todoapp input::input-placeholder {
+    font-style: italic;
+    font-weight: 300;
+    color: #e6e6e6;
+}
+
+.todoapp h1 {
+    position: static;
+    width: 100%;
+    margin: 0 0 8px 0;
+    padding: 0;
+    font-size: 40px;
+    font-weight: 600;
+    text-align: center;
+    color: var(--accent-2); /* tie the title to the accent */
+    -webkit-text-rendering: optimizeLegibility;
+    -moz-text-rendering: optimizeLegibility;
+    text-rendering: optimizeLegibility;
+}
+
+/* Decorative, subtle underline for the title */
+.todoapp h1::after {
+    content: '';
+    display: block;
+    width: 64px;
+    height: 3px;
+    margin: 8px auto 0;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(124,31,31,0.20), rgba(124,31,31,0.45), rgba(124,31,31,0.20));
+    background-size: 200% 100%;
+    animation: underline-shimmer 12s linear infinite;
+    animation-play-state: paused;
+}
+
+/* Run title shimmer only on interaction for subtlety */
+.todoapp:hover h1::after,
+.todoapp:focus-within h1::after {
+    animation-play-state: running;
+}
+
+/* Header container for title and input */
+.header {
+    padding: 16px 16px 8px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(0,0,0,0.02), rgba(0,0,0,0));
+}
+
+/* Crisp separation under header */
+.header { box-shadow: inset 0 -1px 0 rgba(0,0,0,0.04); }
+
+.new-todo,
+.edit {
+    position: relative;
+    margin: 0;
+    width: 100%;
+    font-size: 24px;
+    font-family: inherit;
+    font-weight: inherit;
+    line-height: 1.4em;
+    border: 0;
+    color: inherit;
+    padding: 6px;
+    border: 1px solid #999;
+    box-shadow: inset 0 -1px 5px rgba(0, 0, 0, 0.03);
+    box-sizing: border-box;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
+}
+
+.input-container {
+    position: relative;
+}
+
+/* Leading icon for the new todo input */
+.input-container::before {
+    content: '';
+    position: absolute;
+    left: 22px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 20px;
+    height: 20px;
+}
+
+.new-todo {
+    padding: 16px 16px 16px 60px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.75);
+    box-shadow: inset 0 -1px 0 rgba(0,0,0,0.04);
+    border-radius: 10px;
+    -webkit-backdrop-filter: saturate(180%) blur(2px);
+    backdrop-filter: saturate(180%) blur(2px);
+    caret-color: transparent;
+}
+
+/* Slightly more prominent hover state for input */
+.new-todo:hover {
+    box-shadow: inset 0 -1px 0 rgba(0,0,0,0.06), 0 2px 10px rgba(0,0,0,0.03);
+}
+
+.new-todo::placeholder {
+    color: #9aa0a6;
+    font-style: italic;
+    transition: opacity .25s ease, transform .25s ease;
+}
+
+.new-todo:focus,
+.edit:focus {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px rgba(124, 31, 31, 0.08), inset 0 -1px 0 rgba(0,0,0,0.04);
+    background: #fff;
+}
+
+/* Placeholder soft fade/slide on focus */
+.input-container:focus-within .new-todo::placeholder {
+    opacity: .45;
+    transform: translateX(2px);
+}
+
+/* Animated border sweep around input on focus */
+.input-container::after {
+    content: '';
+    position: absolute;
+    inset: 6px;
+    border-radius: 8px;
+    pointer-events: none;
+    opacity: 0;
+}
+
+.input-container:focus-within::after {
+    opacity: 1;
+    background: linear-gradient(90deg, rgba(124,31,31,0) 0%, rgba(124,31,31,0.35) 50%, rgba(124,31,31,0) 100%);
+    background-size: 200% 100%;
+    animation: border-sweep 1.2s ease-out;
+}
+
+/* Gentle inner sheen while focused */
+.input-container:focus-within .new-todo {
+    /* Keep only the inner sheen animation; remove the vertical accent bar */
+    background-image:
+    linear-gradient(120deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.75) 35%, rgba(255,255,255,0) 70%);
+    background-size: 200% 100%;
+    background-position: 0 0;
+    background-repeat: no-repeat;
+    animation: input-sheen 1.2s linear 1 both;
+}
+
+/* Show a subtle accent bar even when not focused but has value */
+.new-todo:not(:placeholder-shown) {
+    /* Remove vertical accent bar when input has value */
+    background-image: none;
+}
+
+.main {
+    position: relative;
+    z-index: 2;
+    border-top: 1px solid #e6e6e6;
+}
+
+/* Subtle inner padding without affecting checkbox/labels layout */
+.main { background: #fff; }
+
+.toggle-all {
+    width: 1px;
+    height: 1px;
+    border: none; /* Mobile Safari */
+    opacity: 0;
+    position: absolute;
+    left: -15px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 2;
+}
+
+.toggle-all + label {
+    width: 60px;
+    height: 34px;
+    font-size: 0;
+    position: absolute;
+    left: -15px;
+    top: 50%;
+    transform: translateY(-50%) rotate(90deg);
+    z-index: 1;
+    cursor: pointer;
+}
+
+.toggle-all + label:before {
+    content: '❯';
+    font-size: 22px;
+    color: #e6e6e6;
+    padding: 10px 27px 10px 27px;
+}
+
+.toggle-all:checked + label:before {
+    color: #737373;
+}
+
+.toggle-all:checked + label {
+    transform: translateY(-50%) rotate(90deg) scale(1.05);
+}
+
+.todo-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.todo-list li {
+    position: relative;
+    font-size: 24px;
+    border-bottom: 1px solid #ededed;
+    transition: background-color .2s ease;
+}
+
+.todo-list li:hover {
+    background-color: #fafafa;
+}
+
+.todo-list li:last-child {
+    border-bottom: none;
+}
+
+/* Subtle accent stripe on hover for better affordance */
+.todo-list li:hover::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--accent);
+    border-top-left-radius: 3px;
+    border-bottom-left-radius: 3px;
+}
+
+.todo-list li.editing {
+    border-bottom: none;
+    padding: 0;
+}
+
+.todo-list li.editing .edit {
+    display: block;
+    width: 506px;
+    padding: 12px 16px;
+    margin: 0 0 0 43px;
+}
+
+.todo-list li.editing .view {
+    display: none;
+}
+
+.todo-list li .toggle {
+    text-align: center;
+    width: 40px;
+    /* auto, since non-WebKit browsers doesn't support input styling */
+    height: auto;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    margin: auto 0;
+    border: none; /* Mobile Safari */
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.todo-list li .toggle {
+    opacity: 0;
+}
+
+.todo-list li .toggle + label {
+    /*
+        Firefox requires `#` to be escaped - https://bugzilla.mozilla.org/show_bug.cgi?id=922433
+        IE and Edge requires *everything* to be escaped to render, so we do that instead of just the `#` - https://developer.microsoft.com/en-us/microsoft-edge/platform/issues/7157459/
+    */
+    background-image: url('data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2240%22%20height%3D%2240%22%20viewBox%3D%22-10%20-18%20100%20135%22%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2250%22%20fill%3D%22none%22%20stroke%3D%22%23ededed%22%20stroke-width%3D%223%22/%3E%3C/svg%3E');
+    background-repeat: no-repeat;
+    background-position: center left;
+}
+
+.todo-list li .toggle:checked + label {
+    background-image: url('data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2240%22%20height%3D%2240%22%20viewBox%3D%22-10%20-18%20100%20135%22%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2250%22%20fill%3D%22none%22%20stroke%3D%22%23bddad5%22%20stroke-width%3D%223%22/%3E%3Cpath%20fill%3D%22%235dc2af%22%20d%3D%22M72%2025L42%2071%2027%2056l-4%204%2020%2020%2034-52z%22/%3E%3C/svg%3E');
+    animation: tick-pop 140ms ease-out;
+}
+
+.todo-list li label {
+    word-break: break-all;
+    padding: 15px 15px 15px 60px;
+    display: block;
+    line-height: 1.2;
+    transition: color 0.4s;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+.todo-list li.completed label {
+    color: #d9d9d9;
+    text-decoration: line-through;
+}
+
+/* Gentle background tint for completed items to improve legibility */
+.todo-list li.completed {
+    background: linear-gradient(180deg, rgba(124,31,31,0.03), rgba(0,0,0,0));
+}
+
+.todo-list li .destroy {
+    display: none;
+    position: absolute;
+    top: 0;
+    right: 10px;
+    bottom: 0;
+    width: 40px;
+    height: 40px;
+    margin: auto 0;
+    font-size: 30px;
+    color: #cc9a9a;
+    margin-bottom: 11px;
+    transition: color 0.2s ease-out, transform 0.15s ease-out;
+}
+
+.todo-list li .destroy:hover {
+    color: #af5b5e;
+    transform: scale(1.15);
+}
+
+/* Keyboard accessibility */
+.todo-list li .destroy:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+    border-radius: 6px;
+}
+
+.todo-list li .destroy:after {
+    content: '×';
+}
+
+.todo-list li:hover .destroy {
+    display: block;
+}
+
+.todo-list li .edit {
+    display: none;
+}
+
+.todo-list li.editing:last-child {
+    margin-bottom: -1px;
+}
+
+.footer {
+    color: #777;
+    padding: 10px 15px;
+    height: 20px;
+    text-align: center;
+    border-top: 1px solid #e6e6e6;
+}
+
+/* Footer polish */
+.footer { background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,0.02)); }
+
+.footer:before {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 50px;
+    overflow: hidden;
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2),
+                0 8px 0 -3px #f6f6f6,
+                0 9px 1px -3px rgba(0, 0, 0, 0.2),
+                0 16px 0 -6px #f6f6f6,
+                0 17px 2px -6px rgba(0, 0, 0, 0.2);
+}
+
+.todo-count {
+    float: left;
+    text-align: left;
+}
+
+.todo-count strong {
+    font-weight: 300;
+}
+
+/* Make the remaining count pop a bit */
+.todo-count strong { color: var(--accent-2); font-weight: 500; }
+
+.filters {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    position: absolute;
+    right: 0;
+    left: 0;
+}
+
+.filters li {
+    display: inline;
+}
+
+.filters li a {
+    color: inherit;
+    margin: 3px;
+    padding: 6px 10px;
+    text-decoration: none;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    transition: all .15s ease;
+    position: relative;
+}
+
+.filters li a:hover {
+    border-color: rgba(124, 31, 31, 0.15);
+    background: rgba(124, 31, 31, 0.06);
+}
+
+/* Gentle sheen on filter pills */
+.filters li a:hover::before {
+    content: '';
+    position: absolute;
+    top: 0; bottom: 0; left: 0; right: 0;
+    border-radius: inherit;
+    background: linear-gradient(120deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.6) 30%, rgba(255,255,255,0) 60%);
+    transform: translateX(-120%);
+    animation: sheen 0.9s ease forwards;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
+.filters li a.selected {
+    border-color: rgba(124, 31, 31, 0.3);
+    background: rgba(124, 31, 31, 0.12);
+    box-shadow: inset 0 0 0 1px rgba(124, 31, 31, 0.12);
+}
+
+.clear-completed,
+html .clear-completed:active {
+    float: right;
+    position: relative;
+    line-height: 20px;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.clear-completed:hover {
+    text-decoration: none;
+    background: rgba(124,31,31,0.06);
+    border-radius: 999px;
+    padding: 2px 8px;
+}
+
+.info {
+    margin: 65px auto 0;
+    color: var(--muted);
+    font-size: 12px;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+    text-align: center;
+}
+
+.info p {
+    line-height: 1;
+}
+
+.info a {
+    color: inherit;
+    text-decoration: none;
+    font-weight: 400;
+}
+
+.info a:hover {
+    text-decoration: underline;
+}
+
+.stats-container {
+    padding: 20px;
+    text-align: center;
+}
+
+.stats-container h2 {
+    color: #4d4d4d;
+    margin-bottom: 20px;
+}
+
+.stats-container p {
+    font-size: 18px;
+    margin: 10px 0;
+    color: #777;
+}
+
+/* Utility page styles for NotFound and Error pages */
+.page-card {
+    background: #fff;
+    margin: 130px 0 40px 0;
+    padding: 32px 28px;
+    position: relative;
+    box-shadow: 0 2px 4px 0 rgba(0, 0, 0, 0.2),
+                0 25px 50px 0 rgba(0, 0, 0, 0.1);
+    border-radius: 8px;
+}
+
+.page-header {
+    text-align: center;
+    margin-bottom: 16px;
+}
+
+.page-title {
+    margin: 0 0 8px 0;
+    font-size: 28px;
+    font-weight: 600;
+    color: #4d4d4d;
+}
+
+.status-badge {
+    display: inline-block;
+    padding: 4px 8px;
+    font-size: 12px;
+    border-radius: 999px;
+    border: 1px solid #eee;
+    background: #fafafa;
+    color: #777;
+}
+
+.status-badge.error { color: #a94442; border-color: #f2dede; background: #fcf8f8; }
+.status-badge.notfound { color: #8a6d3b; border-color: #faebcc; background: #fdf8e4; }
+
+.page-description {
+    text-align: center;
+    color: #777;
+    margin: 12px 0 8px 0;
+}
+
+.code-inline {
+    display: inline-block;
+    background: #f7f7f7;
+    border: 1px solid #eee;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    color: #555;
+}
+
+.page-actions {
+    text-align: center;
+    margin-top: 16px;
+}
+
+.btn {
+    display: inline-block;
+    padding: 8px 14px;
+    border-radius: 6px;
+    text-decoration: none;
+    border: 1px solid transparent;
+    transition: all .15s ease;
+    font-weight: 500;
+}
+
+.btn-primary {
+    background: var(--accent);
+    border-color: #6f1b1b;
+    color: #fff;
+}
+
+.btn-primary:hover { background: var(--accent-2); transform: translateY(-1px); box-shadow: 0 6px 14px rgba(124,31,31,0.18); }
+.btn-primary:active { background: #6f1b1b; }
+
+/* Subtle pulse for primary buttons on hover */
+.btn-primary:hover {
+    animation: btn-pulse 0.8s ease-out both;
+}
+
+/* Friendly empty-state hint */
+.todo-list:empty::before {
+    content: 'Add your first todo...';
+    display: block;
+    padding: 18px 16px;
+    color: var(--muted);
+    font-style: italic;
+}
+
+.pre-stack {
+    white-space: pre-wrap;
+    background: #f7f7f7;
+    padding: 12px;
+    border-radius: 6px;
+    border: 1px solid #eee;
+    color: #555;
+    margin-top: 12px;
+}
+
+/*
+    Hack to remove background from Mobile Safari.
+    Can't use it globally since it destroys checkboxes in Firefox
+*/
+@media screen and (-webkit-min-device-pixel-ratio:0) {
+    .toggle-all,
+    .todo-list li .toggle {
+        background: none;
+    }
+
+    .todo-list li .toggle {
+        height: 40px;
+    }
+}
+
+@media (max-width: 430px) {
+    .footer {
+        height: 50px;
+    }
+
+    .filters {
+        bottom: 10px;
+    }
+}

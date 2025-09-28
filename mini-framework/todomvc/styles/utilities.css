@@ -1,0 +1,38 @@
+/* Utility Classes and Helpers */
+
+/* Utility classes for static skeleton in index.html */
+.title-accent { color: maroon; }
+.loading-placeholder { opacity: .35; }
+
+/* CSS-only fallback: show a lightweight skeleton while JS loads */
+#root:empty {
+    display: block;
+    position: relative;
+    min-height: 220px;
+}
+
+/* Title shown while loading */
+#root:empty::before {
+    content: 'todos';
+    display: block;
+    text-align: center;
+    margin: 0 0 8px 0;
+    padding: 16px 16px 0 16px;
+    font-size: 40px;
+    font-weight: 600;
+    color: var(--accent-2);
+}
+
+/* Disabled input placeholder look while loading */
+#root:empty::after {
+    content: 'What needs to be done?';
+    display: block;
+    margin: 0 16px 16px 16px;
+    padding: 16px 16px 16px 60px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: rgba(255,255,255,0.75);
+    color: #9aa0a6;
+    font-style: italic;
+    box-shadow: inset 0 -1px 0 rgba(0,0,0,0.04);
+}

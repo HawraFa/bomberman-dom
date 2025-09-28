@@ -1,0 +1,184 @@
+/* Reset and base styles */
+html,
+body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg);
+}
+
+/* Ensure background covers full viewport and avoids white gaps */
+html { min-height: 100%; }
+body {
+    min-height: 100vh;
+    background-repeat: no-repeat;
+    background-size: cover; /* keep background spanning full page */
+    overflow-x: hidden; /* avoid accidental horizontal whitespace */
+}
+
+button {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 100%;
+    vertical-align: baseline;
+    font-family: inherit;
+    font-weight: inherit;
+    color: inherit;
+    -webkit-appearance: none;
+    appearance: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+    font: 14px 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    line-height: 1.6em;
+    /* Creative professional background: layered geometric patterns + dynamic glows */
+    background:
+        /* Dynamic primary glow - moves with subtle animation */
+        radial-gradient(ellipse 120% 80% at 45% -15%, rgba(124,31,31,0.045), rgba(255,255,255,0) 65%),
+        /* Secondary accent glow - opposite corner */
+        radial-gradient(ellipse 100% 70% at 125% 25%, rgba(124,31,31,0.035), rgba(255,255,255,0) 60%),
+        /* Tertiary depth glow - bottom center */
+        radial-gradient(ellipse 80% 60% at 50% 110%, rgba(124,31,31,0.025), rgba(255,255,255,0) 55%),
+        /* Sophisticated center vignette for depth */
+        radial-gradient(ellipse 140% 100% at 50% 50%, rgba(255,255,255,0) 55%, rgba(124,31,31,0.020) 100%),
+        /* Geometric hexagon pattern - very subtle */
+        repeating-conic-gradient(from 0deg at 50% 50%, 
+            rgba(124,31,31,0.008) 0deg 60deg, 
+            rgba(255,255,255,0.002) 60deg 120deg),
+        /* Fine diagonal weave texture */
+        repeating-linear-gradient(45deg, 
+            rgba(124,31,31,0.006) 0 1px, 
+            rgba(255,255,255,0.003) 1px 2px,
+            rgba(124,31,31,0.006) 2px 3px,
+            transparent 3px 24px),
+        /* Micro dot matrix for subtle texture */
+        var(--bg-pattern),
+        /* Base sophisticated gradient with multiple stops */
+        linear-gradient(135deg, 
+            var(--bg-2) 0%, 
+            rgba(248,250,252,0.95) 25%,
+            var(--bg) 50%,
+            rgba(245,246,248,0.98) 75%,
+            var(--bg-2) 100%);
+    /* Responsive background sizing for dynamic feel */
+    background-size:
+        160% 120%, /* primary glow - larger for drama */
+        140% 110%, /* secondary glow */
+        120% 100%, /* tertiary glow */
+        120% 120%, /* vignette */
+        60px 60px, /* hexagon pattern */
+        24px 24px, /* diagonal weave */
+        20px 20px, /* dot pattern */
+        100% 100%; /* base gradient */
+    background-position:
+        42% -18%,  /* primary glow - offset for interest */
+        128% 22%,  /* secondary glow */
+        50% 108%,  /* tertiary glow */
+        50% 50%,   /* vignette */
+        0 0,       /* hexagon pattern */
+        0 0,       /* diagonal weave */
+        0 0,       /* dot pattern */
+        0 0;       /* base gradient */
+    /* Enhanced animation with multiple phases */
+    animation: bg-flow 60s ease-in-out infinite alternate;
+    color: var(--text);
+    min-width: 230px;
+    width: 100%;
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-weight: 300;
+}
+
+/* Enhanced aurora background layer with creative professional effects */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    /* Sophisticated depth overlay */
+    linear-gradient(135deg, rgba(16,18,23,0.08), rgba(124,31,31,0.06), rgba(16,18,23,0.08)),
+    /* Primary aurora bloom - top left */
+    radial-gradient(ellipse 45% 65% at 8% 18%, rgba(124,31,31,0.28), rgba(124,31,31,0.12) 40%, rgba(124,31,31,0) 70%),
+    /* Secondary aurora bloom - top right */
+    radial-gradient(ellipse 55% 70% at 92% 12%, rgba(124,31,31,0.24), rgba(124,31,31,0.10) 35%, rgba(124,31,31,0) 65%),
+    /* Tertiary aurora bloom - bottom center */
+    radial-gradient(ellipse 70% 50% at 50% 95%, rgba(124,31,31,0.20), rgba(124,31,31,0.08) 45%, rgba(124,31,31,0) 75%),
+    /* Dynamic spiral gradient for movement */
+    conic-gradient(from 45deg at 30% 70%, 
+      rgba(255,255,255,0.00), 
+      rgba(124,31,31,0.15) 90deg, 
+      rgba(255,255,255,0.00) 180deg,
+      rgba(124,31,31,0.10) 270deg,
+      rgba(255,255,255,0.00) 360deg),
+    /* Counter-rotating spiral for complexity */
+    conic-gradient(from 225deg at 70% 30%, 
+      rgba(255,255,255,0.00), 
+      rgba(124,31,31,0.12) 120deg, 
+      rgba(255,255,255,0.00) 240deg,
+      rgba(124,31,31,0.08) 360deg);
+  filter: blur(16px) saturate(110%) contrast(105%) hue-rotate(0deg);
+  /* Enhanced multi-layer animation */
+  animation:
+    aurora-flow 45s ease-in-out infinite alternate,
+    aurora-pulse 30s ease-in-out infinite alternate-reverse,
+    hue-cycle 75s linear infinite;
+  /* Responsive parallax with subtle rotation */
+  transform:
+    translate3d(calc(var(--parallax-x) * var(--parallax-strength)),
+                calc(var(--parallax-y) * var(--parallax-strength)), 0)
+    rotateZ(calc(var(--parallax-rot) * 0.5))
+    scale(1.02);
+}
+
+/* Ambient floating ornaments layer for subtle motion */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.25;
+  background-repeat: no-repeat;
+  background-image:
+    radial-gradient(12px 12px at 12% 22%, rgba(124,31,31,0.08), rgba(124,31,31,0) 60%),
+    radial-gradient(10px 10px at 78% 28%, rgba(124,31,31,0.06), rgba(124,31,31,0) 60%),
+    radial-gradient(14px 14px at 42% 82%, rgba(124,31,31,0.07), rgba(124,31,31,0) 60%);
+  animation: float-dots 60s ease-in-out infinite alternate;
+}
+
+/* Opt-out: add 'bg-static' to body to disable motion entirely without code changes */
+body.bg-static { animation: none !important; }
+
+:focus {
+    outline: 0;
+}
+
+.hidden {
+    display: none;
+}
+
+/* Light text selection color */
+::selection { background: rgba(124, 31, 31, 0.15); }
+
+/* Subtle, light scrollbars */
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb { background: #e5e7eb; border-radius: 10px; border: 2px solid #f7f7f7; }
+*::-webkit-scrollbar-track { background: #fafafa; }
+
+/* Improve accessibility focus ring without changing layout */
+:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    body { animation: none !important; }
+}
