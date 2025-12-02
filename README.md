@@ -40,7 +40,7 @@ npm run dev
 
 Then open:
 
-- http://localhost:3000
+- http://localhost:8000
 
 Open multiple browser windows (or private windows) to simulate multiple players.
 
