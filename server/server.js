@@ -28,6 +28,13 @@ app.get('/favicon.ico', (_req, res)=>{
 // ---- Game and Lobby State ----
 
 const CELL = { WALL:'wall', BLOCK:'block', FLOOR:'floor' };
+const DIRECTIONS = [
+  { key:'up', dr:-1, dc:0, dir:'up' },
+  { key:'down', dr:1, dc:0, dir:'down' },
+  { key:'left', dr:0, dc:-1, dir:'left' },
+  { key:'right', dr:0, dc:1, dir:'right' }
+];
+const MOVE_INTERVAL_MS = Math.max(70, Math.round(1000 / (CONFIG.baseSpeed * 2))); // faster repeat rate per held key
 
 function rng(seed){ let s = seed>>>0; return ()=>{ s^=s<<13; s^=s>>>17; s^=s<<5; return (s>>>0)/4294967296; }; }
 function createGrid(rows, cols, rnd=Math.random){
@@ -106,21 +113,31 @@ function tickLobby(){
 
 function startGame(){
   // Initialize game state
+  const spawnOrder = [
+    { r: 1, c: 1 },
+    { r: 1, c: CONFIG.cols-2 },
+    { r: CONFIG.rows-2, c: 1 },
+    { r: CONFIG.rows-2, c: CONFIG.cols-2 }
+  ];
   const players = Array.from(state.sessions.values())
     .filter(c=>c.alive)
     .slice(0, CONFIG.maxPlayers)
-    .map((c,i)=>({
-    id: c.id,
-    nick: c.nick,
-    r: i===0?1 : i===1?1 : i===2?CONFIG.rows-2 : CONFIG.rows-2,
-    c: i===0?1 : i===1?CONFIG.cols-2 : i===2?1 : CONFIG.cols-2,
-    lives: 3,
-    powers: { bombs:1, range:1, speed:0 },
-    dead:false,
-    invUntil:0
-  }));
+    .map((c,i)=>{
+      const pos = spawnOrder[i] || spawnOrder[0];
+      return {
+        id: c.id,
+        nick: c.nick,
+        r: pos.r,
+        c: pos.c,
+        dir: 'down',
+        lives: 3,
+        powers: { bombs:1, range:1, speed:0 },
+        dead:false,
+        invUntil:0
+      };
+    });
   const grid = createGrid(CONFIG.rows, CONFIG.cols);
-  state.game = { grid, players, bombs:[], flames:[], time: '00:00', startAt: now(), paused:false };
+  state.game = { grid, players, bombs:[], flames:[], time: '00:00', startAt: now(), paused:false, lastSnapshotAt:0 };
   state.lobby.status='started'; state.lobby.countdown=0;
   broadcast({ type:'lobby', ...state.lobby });
   broadcast({ type:'start' });
@@ -145,47 +162,96 @@ function hasBombAt(r,c){ return state.game.bombs.some(b=>b.r===r && b.c===c); }
 function tickGame(dt){
   const g = state.game; if (!g) return;
   if (g.paused) return;
+  const currentTime = now();
   // Update time
-  g.time = formatTime(now() - g.startAt);
-  // Apply inputs
-  const steps = Math.max(1, CONFIG.moveStepsPerTick|0);
+  g.time = formatTime(currentTime - g.startAt);
+  // Apply inputs (one tile per key press)
   g.players.forEach(p=>{
     const client = [...state.sessions.values()].find(c=>c.id===p.id);
     if (!client || p.dead) return;
+    if (!client.lastInput) client.lastInput = {};
     const inp = client.input || {};
-    let dr=0, dc=0; if(inp.up) dr=-1; else if(inp.down) dr=1; if(inp.left) dc=-1; else if(inp.right) dc=1;
-    if (dr!==0 || dc!==0){
-      // attempt multiple discrete moves this tick for higher speed
-      for (let s=0; s<steps; s++){
-        const nr = p.r + dr; const nc = p.c + dc;
-        if (canWalk(g.grid, nr, nc)) { p.r = nr; p.c = nc; } else { break; }
+    const lastInp = client.lastInput;
+
+    const readyForRepeat = currentTime >= (client.nextMoveAt || 0);
+    for (const d of DIRECTIONS){
+      if (inp[d.key] && (!lastInp[d.key] || readyForRepeat)){
+        const nr = p.r + d.dr;
+        const nc = p.c + d.dc;
+        if (canWalk(g.grid, nr, nc)){
+          p.r = nr;
+          p.c = nc;
+          p.dir = d.dir;
+          client.nextMoveAt = currentTime + MOVE_INTERVAL_MS;
+        }
+        break;
       }
     }
-    if (inp.bomb){
-      // place bomb if capacity allows and no bomb present
+
+    if (!inp.up && !inp.down && !inp.left && !inp.right){
+      client.nextMoveAt = 0;
+    }
+
+    if (inp.bomb && !lastInp.bomb){
       const bombsByP = g.bombs.filter(b=>b.owner===p.id).length;
       if (bombsByP < p.powers.bombs && !hasBombAt(p.r,p.c)){
-        g.bombs.push({ r:p.r, c:p.c, owner:p.id, at: now(), fuse: CONFIG.bombFuseMs });
+        g.bombs.push({ r:p.r, c:p.c, owner:p.id, at: currentTime, fuse: CONFIG.bombFuseMs });
       }
     }
+
+    client.lastInput = { ...inp };
   });
   // Update bombs
-  const toExplode = g.bombs.filter(b => now() - b.at >= b.fuse);
+  const toExplode = g.bombs.filter(b => currentTime - b.at >= b.fuse);
   toExplode.forEach(b => explodeBomb(g, b));
-  g.bombs = g.bombs.filter(b => now() - b.at < b.fuse);
+  g.bombs = g.bombs.filter(b => currentTime - b.at < b.fuse);
   // Clear expired flames
-  g.flames = g.flames.filter(f => now() - f.at < CONFIG.flameMs);
+  g.flames = g.flames.filter(f => currentTime - f.at < CONFIG.flameMs);
   // Damage players
   g.players.forEach(p=>{
     if (p.dead) return;
     const onFlame = g.flames.some(f => f.r===p.r && f.c===p.c);
-    if (onFlame && now() >= p.invUntil){
-      p.lives -= 1; p.invUntil = now() + 1000;
+    if (onFlame && currentTime >= p.invUntil){
+      p.lives -= 1; p.invUntil = currentTime + 1000;
       if (p.lives <= 0){ p.dead = true; }
     }
   });
 
   endGameIfNeeded();
+
+  if (!g.lastSnapshotAt || (currentTime - g.lastSnapshotAt) >= Math.round(1000/CONFIG.snapshotRate)){
+    broadcastSnapshot();
+    g.lastSnapshotAt = currentTime;
+  }
+}
+
+function buildSnapshot(){
+  const g = state.game;
+  if (!g) return null;
+  return {
+    rows: CONFIG.rows,
+    cols: CONFIG.cols,
+    cells: g.grid,
+    players: g.players.map(p=>({ id:p.id, nick:p.nick, r:p.r, c:p.c, dir:p.dir, lives:p.lives, powers:p.powers, dead:p.dead })),
+    bombs: g.bombs.map(b=>({ r:b.r, c:b.c })),
+    flames: g.flames.map(f=>({ r:f.r, c:f.c })),
+    time: g.time,
+    paused: g.paused,
+    hud: { score: 0 }
+  };
+}
+
+function broadcastSnapshot(){
+  const snapshot = buildSnapshot();
+  if (!snapshot) return;
+  wss.clients.forEach(ws=>{
+    const sid = state.wsToSid.get(ws);
+    if (!sid) return;
+    const client = state.sessions.get(sid);
+    if (!client) return;
+    const you = state.game.players.find(p=>p.id===client.id) || null;
+    send(ws, { type:'snapshot', state: { ...snapshot, you } });
+  });
 }
 
 function explodeBomb(g, b){
@@ -239,12 +305,13 @@ wss.on('connection', (ws, req)=>{
   // If session exists, resume; else create
   let client = state.sessions.get(sid);
   if (!client){
-    client = { id: state.nextPlayerId++, nick, input:{}, alive:true, ready:false };
+    client = { id: state.nextPlayerId++, nick, input:{}, lastInput:{}, alive:true, ready:false };
     state.sessions.set(sid, client);
   } else {
     // update nick if provided and different
     if (nick && nick !== client.nick) client.nick = nick;
     client.alive = true;
+    if (!client.lastInput) client.lastInput = {};
   }
 
   // Cancel any pending cleanup for this sid
@@ -323,32 +390,6 @@ setInterval(()=>{
   tickLobby();
   if (state.game) tickGame(dt);
 }, Math.round(1000/CONFIG.tickRate));
-
-setInterval(()=>{
-  if (!state.game) return;
-  // Build snapshot
-  const g = state.game;
-  const snapshot = {
-    rows: CONFIG.rows,
-    cols: CONFIG.cols,
-    cells: g.grid,
-    // Include nick so clients can display player names
-    players: g.players.map(p=>({ id:p.id, nick:p.nick, r:p.r, c:p.c, lives:p.lives, powers:p.powers, dead:p.dead })),
-    bombs: g.bombs.map(b=>({ r:b.r, c:b.c })),
-    flames: g.flames.map(f=>({ r:f.r, c:f.c })),
-    time: g.time,
-    paused: g.paused,
-    hud: { score: 0 }
-  };
-  wss.clients.forEach(ws=>{
-    const sid = state.wsToSid.get(ws);
-    if (!sid) return;
-    const client = state.sessions.get(sid);
-    if (!client) return;
-    const you = g.players.find(p=>p.id===client.id) || null;
-    send(ws, { type:'snapshot', state: { ...snapshot, you } });
-  });
-}, Math.round(1000/CONFIG.snapshotRate));
 
 resetLobbyTimers();
 

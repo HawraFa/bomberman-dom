@@ -1,10 +1,29 @@
 {
   "compilerOptions": {
-    "module": "esnext",
     "target": "es2020",
+    "module": "esnext",
     "moduleResolution": "node",
+    "baseUrl": ".",
     "allowJs": true,
-    "checkJs": false
+    "checkJs": false,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "typeRoots": [
+      "./node_modules/@types"
+    ],
+    "paths": {
+      "*": ["node_modules/*"]
+    }
   },
-  "include": ["./**/*.js"]
+  "include": [
+    "./**/*.js"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/node_modules/*"
+  ]
 }

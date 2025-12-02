@@ -55,7 +55,13 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     ws.onopen = ()=>{
       if (reconnectTimer){ clearTimeout(reconnectTimer); reconnectTimer=null; }
       retryDelay = 300;
-      store.setState({ connected:true, ws });
+      store.setState({ connected:true, ws }, () => {
+        // Auto-send ready status when connected
+        const state = store.getState();
+        if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+          state.ws.send(JSON.stringify({ type: 'ready' }));
+        }
+      });
     };
     ws.onclose = ()=>{
       store.setState({ connected:false, ws:null });
@@ -104,7 +110,35 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
         router.navigate('/game');
       } else if (msg.type==='snapshot'){
         const st = store.getState();
-        store.setState({ prevSnapshot: st.lastSnapshot, lastSnapshot: msg.state });
+        const prev = st.lastSnapshot || msg.state;
+        // Audio cues derived from snapshot diffs
+        if (audio.isEnabled()){
+          const prevPlayers = prev.players || [];
+          const nextPlayers = msg.state.players || [];
+          if (nextPlayers.some(p=>p.dir)) audio.step();
+          const prevBombs = Array.isArray(prev.bombs)?prev.bombs.length:0;
+          const nextBombs = Array.isArray(msg.state.bombs)?msg.state.bombs.length:0;
+          if (nextBombs > prevBombs) audio.bombPlace();
+          const prevFl = Array.isArray(prev.flames)?prev.flames.length:0;
+          const nextFl = Array.isArray(msg.state.flames)?msg.state.flames.length:0;
+          if (prevFl===0 && nextFl>0) audio.explosion();
+          const prevLives = prev.you && typeof prev.you.lives==='number' ? prev.you.lives : null;
+          const nextLives = msg.state.you && typeof msg.state.you.lives==='number' ? msg.state.you.lives : null;
+          if (prevLives!=null && nextLives!=null && nextLives < prevLives){
+            audio.loseLife();
+            if (st.ui.lifeToastGuard !== msg.state.time){
+              const toast = { msg: 'Life Lost!', lives: nextLives, at: Date.now() };
+              store.setState({ ui: { ...st.ui, lifeToast: toast, lifeToastGuard: msg.state.time } });
+              setTimeout(()=>{
+                const s2 = store.getState();
+                if (s2.ui && s2.ui.lifeToast === toast){
+                  store.setState({ ui: { ...s2.ui, lifeToast: null } });
+                }
+              }, 1400);
+            }
+          }
+        }
+        store.setState({ prevSnapshot: prev, lastSnapshot: msg.state, game: msg.state });
       }
     };
   }
@@ -115,54 +149,17 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
   const keyboard = createKeyboard(window);
   const fpsm = createFPSMeter();
   let lastFrameTime = 0;
+  let lastSentInput = { up:false, down:false, left:false, right:false, bomb:false };
+
+  function inputsEqual(a, b){
+    return a.up===b.up && a.down===b.down && a.left===b.left && a.right===b.right && a.bomb===b.bomb;
+  }
 
   function frame(ts){
     if (!lastFrameTime) lastFrameTime = ts;
     const deltaTime = ts - lastFrameTime; // ms since last frame
     lastFrameTime = ts;
     const st = store.getState();
-    // Interpolate game state
-    if (st.lastSnapshot){
-      const prev = st.prevSnapshot || st.lastSnapshot;
-      const next = st.lastSnapshot;
-      const dt = Math.min(200, deltaTime);
-      const alpha = Math.max(0, Math.min(1, dt / (1000/DEFAULT_CONFIG.snapshotRate)));
-      const players = interpolatePlayers(prev, next, alpha);
-      store.setState({ game: { ...next, players, hud: { ...next.hud, fps: fpsm.get() } } });
-
-      // --- Audio hooks based on snapshot transitions ---
-      if (audio.isEnabled()){
-        // Step sounds when any player is moving
-        if (players.some(p=>p.dir)) audio.step();
-        // Bomb placement: bombs array length increased
-        const prevBombs = Array.isArray(prev.bombs)?prev.bombs.length:0;
-        const nextBombs = Array.isArray(next.bombs)?next.bombs.length:0;
-        if (nextBombs > prevBombs) audio.bombPlace();
-        // Explosion start: flames appeared from none -> some
-        const prevFl = Array.isArray(prev.flames)?prev.flames.length:0;
-        const nextFl = Array.isArray(next.flames)?next.flames.length:0;
-        if (prevFl===0 && nextFl>0) audio.explosion();
-        // Lose life: your lives decreased
-        const prevLives = prev.you && typeof prev.you.lives==='number' ? prev.you.lives : null;
-        const nextLives = next.you && typeof next.you.lives==='number' ? next.you.lives : null;
-        if (prevLives!=null && nextLives!=null && nextLives < prevLives){
-          audio.loseLife();
-          const stNow = store.getState();
-          // Guard so we only show once per snapshot tick
-          if (stNow.ui.lifeToastGuard !== next.time){
-            const toast = { msg: 'Life Lost!', lives: nextLives, at: Date.now() };
-            store.setState({ ui: { ...stNow.ui, lifeToast: toast, lifeToastGuard: next.time } });
-            // Auto-clear toast
-            setTimeout(()=>{
-              const s2 = store.getState();
-              if (s2.ui && s2.ui.lifeToast === toast){
-                store.setState({ ui: { ...s2.ui, lifeToast: null } });
-              }
-            }, 1400);
-          }
-        }
-      }
-    }
 
     // send input
     if (st.ws && location.hash==="#/game"){
@@ -173,7 +170,10 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
         right: keyboard.isDown(INPUT.right) || keyboard.isDown('d'),
         bomb: keyboard.isDown(INPUT.bomb)
       };
-      send(st.ws, { type:'input', input });
+      if (!inputsEqual(input, lastSentInput)){
+        send(st.ws, { type:'input', input });
+        lastSentInput = input;
+      }
     }
 
     fpsm.tick();
@@ -205,7 +205,11 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     const st = store.getState();
     const { count, max, status, countdown, readyCount, myReady, players=[], yourId } = st.lobby;
     function onSend(text){ send(st.ws, { type:'chat', text }); }
-    function onReady(){ if (myReady || count < 2) return; send(st.ws, { type:'ready' }); store.setState({ lobby: { ...st.lobby, myReady: true } }); }
+    function onReady(){ 
+      if (myReady) return; 
+      send(st.ws, { type:'ready' }); 
+      store.setState({ lobby: { ...st.lobby, myReady: true } });
+    }
     const canStart = count >= 2 && !myReady;
     const startLabel = myReady ? 'Waiting for others...' : (count >= 2 ? 'Start' : 'Waiting for players...');
     return h('div', { class:'card col' },
@@ -240,6 +244,7 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
   function Game(){
     const st = store.getState();
     const g = st.game;
+    const lobby = st.lobby;
     if (!g || !g.cells || !g.cells.length){
       return h('div', { class:'card' }, 'Waiting for game state...');
     }
@@ -252,6 +257,7 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     return h('div', { class:'card game-wrap' },
       Grid({ rows:g.rows, cols:g.cols, cells:g.cells, players:g.players, bombs:g.bombs, flames:g.flames }),
       HUD({ lives: g.you?g.you.lives:3, score: g.hud.score, time: g.time, fps: g.hud.fps, powers: g.you?g.you.powers:{bombs:1,range:1,speed:0}, paused: g.paused, onPauseToggle, onRestart }),
+      (lobby && Array.isArray(lobby.players) && lobby.players.length ? null : null),
       // Life loss toast overlay
       (ui.lifeToast ? h('div', { class:'life-toast' },
         h('div', { class:'life-toast-inner' },
@@ -278,7 +284,11 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     renderQueued = true;
     requestAnimationFrame(()=>{ renderQueued = false; render(App()); });
   }
-  store.subscribe(scheduleRender); router.onChange(scheduleRender); window.addEventListener('load', scheduleRender);
+  store.subscribe(scheduleRender);
+  router.onChange(scheduleRender);
+  window.addEventListener('load', scheduleRender);
+  // Render immediately so first meaningful content appears without waiting for window load
+  scheduleRender();
 
   // When navigating to Home, ensure we disconnect so user isn't counted
   router.onChange(()=>{

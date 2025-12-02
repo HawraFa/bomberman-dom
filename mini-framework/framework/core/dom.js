@@ -1,3 +1,5 @@
+const PREV_VNODE = Symbol('prevVNode');
+
 export function createElement(tag, props = {}, children = [], events = {}) {
   return {
     tag,
@@ -10,12 +12,14 @@ export function createElement(tag, props = {}, children = [], events = {}) {
 export function render(vnode, container) {
   if (!container) return;
 
-  // Clear container
-  container.innerHTML = '';
-  
-  // Render the virtual node
-  const element = createDOMElement(vnode);
-  container.appendChild(element);
+  const prev = container[PREV_VNODE];
+  if (!prev) {
+    container.innerHTML = '';
+    container.appendChild(createDOMElement(vnode));
+  } else {
+    patch(container, prev, vnode, 0);
+  }
+  container[PREV_VNODE] = vnode;
 }
 
 function createDOMElement(vnode) {
@@ -58,38 +62,7 @@ function createDOMElement(vnode) {
 }
 
 export function updateElement(oldVNode, newVNode, container) {
-  if (!oldVNode) {
-    const newElement = createDOMElement(newVNode);
-    container.appendChild(newElement);
-  } else if (!newVNode) {
-    container.innerHTML = '';
-  } else if (changed(oldVNode, newVNode)) {
-    container.innerHTML = '';
-    const newElement = createDOMElement(newVNode);
-    container.appendChild(newElement);
-  } else if (newVNode.tag) {
-    const element = container.firstChild;
-    
-    // Update props
-    updateProps(element, oldVNode.props, newVNode.props);
-    
-    // Update events
-    updateEvents(element, oldVNode.events, newVNode.events);
-    
-    // Update children
-    const maxChildren = Math.max(
-      oldVNode.children.length,
-      newVNode.children.length
-    );
-    
-    for (let i = 0; i < maxChildren; i++) {
-      updateElement(
-        oldVNode.children[i],
-        newVNode.children[i],
-        element
-      );
-    }
-  }
+  patch(container, oldVNode, newVNode, 0);
 }
 
 function changed(oldVNode, newVNode) {
@@ -121,6 +94,64 @@ function updateProps(element, oldProps = {}, newProps = {}) {
     } else if (oldProps[name] !== value) {
       element.setAttribute(name, value);
     }
+  }
+}
+
+function patch(container, oldVNode, newVNode, index = 0) {
+  const existingNode = container.childNodes[index] || null;
+
+  if (oldVNode == null && newVNode == null) {
+    return;
+  }
+
+  if (oldVNode == null) {
+    const node = createDOMElement(newVNode);
+    if (existingNode) {
+      container.insertBefore(node, existingNode);
+    } else {
+      container.appendChild(node);
+    }
+    return;
+  }
+
+  if (newVNode == null) {
+    if (existingNode) container.removeChild(existingNode);
+    return;
+  }
+
+  if (changed(oldVNode, newVNode)) {
+    const node = createDOMElement(newVNode);
+    if (existingNode) {
+      container.replaceChild(node, existingNode);
+    } else {
+      container.appendChild(node);
+    }
+    return;
+  }
+
+  if (typeof newVNode === 'string') {
+    if (existingNode && existingNode.nodeType === (typeof Node !== 'undefined' ? Node.TEXT_NODE : 3) && existingNode.nodeValue !== newVNode) {
+      existingNode.nodeValue = newVNode;
+    }
+    return;
+  }
+
+  const targetNode = existingNode || container.appendChild(createDOMElement(newVNode));
+
+  updateProps(targetNode, oldVNode.props, newVNode.props);
+  updateEvents(targetNode, oldVNode.events, newVNode.events);
+
+  const oldChildren = oldVNode.children || [];
+  const newChildren = newVNode.children || [];
+  const shared = Math.min(oldChildren.length, newChildren.length);
+  for (let i = 0; i < shared; i++) {
+    patch(targetNode, oldChildren[i], newChildren[i], i);
+  }
+  for (let i = shared; i < newChildren.length; i++) {
+    patch(targetNode, null, newChildren[i], i);
+  }
+  for (let i = oldChildren.length - 1; i >= newChildren.length; i--) {
+    patch(targetNode, oldChildren[i], null, i);
   }
 }
 

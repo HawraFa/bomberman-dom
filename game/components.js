@@ -1,10 +1,58 @@
 // UI components using the mini-framework ES module API
 import { h } from './mf.js';
 
-export function TextInput({label, value, onInput, onKeyDown, placeholder}){
+let cachedCellsKey = null;
+let cachedCellsVNodes = null;
+
+function encodeCellType(type){
+  switch(type){
+    case 'wall': return 'w';
+    case 'block': return 'b';
+    default: return 'f';
+  }
+}
+
+function makeCellsKey(rows, cols, cells){
+  let key = rows + 'x' + cols + '|';
+  for (let r=0;r<rows;r++){
+    const row = cells[r];
+    for (let c=0;c<cols;c++){
+      key += encodeCellType(row[c].type);
+    }
+  }
+  return key;
+}
+
+function getStaticCellNodes(rows, cols, cells){
+  const key = makeCellsKey(rows, cols, cells);
+  if (key === cachedCellsKey && cachedCellsVNodes){
+    return cachedCellsVNodes;
+  }
+  const nodes = [];
+  for (let r=0;r<rows;r++){
+    for (let c=0;c<cols;c++){
+      const type = cells[r][c].type;
+      nodes.push(h('div', { class:'cell '+type, 'data-r':r, 'data-c':c }));
+    }
+  }
+  cachedCellsKey = key;
+  cachedCellsVNodes = nodes;
+  return cachedCellsVNodes;
+}
+
+export function TextInput({label, value, onInput, onKeyDown, placeholder, id, name}){
+  const generatedId = id || (label ? `field-${label.toLowerCase().replace(/[^a-z0-9]+/g,'-')}` : undefined);
+  const inputProps = {
+    id: generatedId,
+    name: name || generatedId,
+    value,
+    placeholder: placeholder||'',
+    oninput: (e)=>onInput && onInput(e.target.value),
+    onkeydown: (e)=>onKeyDown && onKeyDown(e)
+  };
   return h('div', { class:"col" },
-    label ? h('label', {}, label) : null,
-    h('input', { value, placeholder: placeholder||'', oninput: (e)=>onInput && onInput(e.target.value), onkeydown: (e)=>onKeyDown && onKeyDown(e) })
+    label ? h('label', { for: generatedId }, label) : null,
+    h('input', inputProps)
   );
 }
 
@@ -28,7 +76,7 @@ export function Chat({log, onSend, yourId}){
       })
     ),
     h('div', { class:'chat-input' },
-      h('input', { placeholder:'Type a message...', oninput:(e)=>msg=e.target.value, onkeydown:(e)=>{ if(e.key==='Enter' && msg.trim()){ onSend(msg); msg=''; e.target.value=''; } } }),
+      h('input', { id:'chat-message', name:'chat-message', placeholder:'Type a message...', oninput:(e)=>msg=e.target.value, onkeydown:(e)=>{ if(e.key==='Enter' && msg.trim()){ onSend(msg); msg=''; e.target.value=''; } } }),
       h('button', { class:'primary', onclick:()=>{ if(msg.trim()){ onSend(msg); msg=''; const inp=document.activeElement; if(inp && inp.tagName==='INPUT') inp.value=''; } } }, 'Send')
     )
   );
@@ -53,13 +101,7 @@ export function HUD({lives, score, time, fps, powers, paused, onPauseToggle, onR
 
 export function Grid({rows, cols, cells, players, bombs, flames}){
   const style = { '--rows': rows, '--cols': cols };
-  const gridChildren = [];
-  for (let r=0;r<rows;r++){
-    for (let c=0;c<cols;c++){
-      const type = cells[r][c].type;
-      gridChildren.push(h('div', { class:'cell '+(type), 'data-r':r, 'data-c':c }));
-    }
-  }
+  const gridChildren = getStaticCellNodes(rows, cols, cells);
   // overlay players, bombs, flames as absolutely positioned
   const overlays = [];
   players.filter(p=>!p.dead).forEach(p=>{
