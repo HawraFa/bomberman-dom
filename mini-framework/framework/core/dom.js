@@ -141,8 +141,10 @@ function patch(container, oldVNode, newVNode, index = 0) {
   updateProps(targetNode, oldVNode.props, newVNode.props);
   updateEvents(targetNode, oldVNode.events, newVNode.events);
 
-  const oldChildren = oldVNode.children || [];
-  const newChildren = newVNode.children || [];
+  // IMPORTANT: filter out null/undefined children so indices align with real DOM nodes.
+  // createDOMElement() already skips null children on initial mount; we must mirror that here.
+  const oldChildren = (oldVNode.children || []).filter(c => c != null);
+  const newChildren = (newVNode.children || []).filter(c => c != null);
   const shared = Math.min(oldChildren.length, newChildren.length);
   for (let i = 0; i < shared; i++) {
     patch(targetNode, oldChildren[i], newChildren[i], i);

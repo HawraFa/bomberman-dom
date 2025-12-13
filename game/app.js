@@ -138,14 +138,23 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
             }
           }
         }
-        store.setState({ prevSnapshot: prev, lastSnapshot: msg.state, game: msg.state });
+        // If the snapshot shows that you died and no game-over UI is set yet, set it now
+        // so the overlay remains stable when the subsequent 'game_over' message arrives.
+        const youNow = msg.state && msg.state.you ? msg.state.you : null;
+        const youDeadNow = !!(youNow && ((typeof youNow.lives==='number' && youNow.lives <= 0) || youNow.dead));
+        const hasGameOverUi = !!(st.ui && st.ui.gameOver);
+        const nextUpdates = { prevSnapshot: prev, lastSnapshot: msg.state, game: msg.state };
+        if (youDeadNow && !hasGameOverUi){
+          nextUpdates.ui = { ...(st.ui||{}), gameOver: { at: Date.now(), lost: true, winner: null, server: false } };
+        }
+        store.setState(nextUpdates);
       } else if (msg.type==='game_over'){
         const stNow = store.getState();
         const you = (stNow.lastSnapshot && stNow.lastSnapshot.you) || (stNow.game && stNow.game.you) || null;
         let lost = true;
         if (you && msg.winner && msg.winner.id === you.id) lost = false;
         const ui = stNow.ui || {};
-        store.setState({ ui: { ...ui, gameOver: { at: Date.now(), lost, winner: msg.winner || null } } });
+        store.setState({ ui: { ...ui, gameOver: { at: Date.now(), lost, winner: msg.winner || null, server: true } } });
       }
     };
   }
@@ -224,6 +233,7 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
       h('div', { class:'counter' }, `Players: ${count}/${max}`),
       h('div', {}, `Ready: ${readyCount}/${count}`),
       h('div', {}, `Status: ${status}`),
+      (status === 'countdown' ? h('div', { class:'timer' }, `Starting in ${Math.max(0, countdown||0)}s`) : null),
       h('div', { class:'col' },
         h('div', { class:'small' }, 'Players in lobby:'),
         ...players.map(p=> {
@@ -282,6 +292,8 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
           lastSnapshot: null,
           game: emptyClientState()
         });
+        // Only ask the server to reset if the Game Over was server-declared (not just local death)
+        if (go && go.server) { send(s.ws, { type:'restart' }); }
         router.navigate('/lobby');
       } else {
         send(st.ws, { type:'restart' });

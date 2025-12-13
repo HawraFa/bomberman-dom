@@ -12,6 +12,10 @@ const app = express();
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server, path: '/ws' });
 
+// Lobby auto-start timings
+const GATE_WINDOW_MS = 20000;   // 20s to reach 4 players
+const COUNTDOWN_MS = 10000;     // 10s countdown before game starts
+
 // Live-reload (development): inject livereload script and watch files
 // Safe to leave in production; the middleware injects only when LR server is present
 app.use(connectLivereload({ port: LR_PORT }));
@@ -63,7 +67,7 @@ function createGrid(rows, cols, rnd=Math.random){
 
 // Global lobby/game controller
 const state = {
-  lobby: { status:'waiting', count:0, max:CONFIG.maxPlayers, countdown:0, gateStartAt:0, hardStartAt:0, readyCount:0 },
+  lobby: { status:'waiting', count:0, max:CONFIG.maxPlayers, countdown:0, gateStartAt:0, hardStartAt:0, readyCount:0, minRequired:0 },
   game: null,
   nextPlayerId: 1,
   // Session management
@@ -90,6 +94,7 @@ function resetLobbyTimers(){
   state.lobby.readyCount=0;
   state.lobby.gateStartAt = now();
   state.lobby.hardStartAt = 0;
+  state.lobby.minRequired = 0;
   // reset ready flags
   state.sessions.forEach(c=>{ c.ready=false; });
 }
@@ -103,12 +108,66 @@ function addChatEntry(nick, text, id){
 }
 
 function tryStartCountdown(){
-  // Disabled auto-start; game begins when all connected players click Start (ready)
-  return;
+  // Kept for API compatibility; actual logic runs in tickLobby() periodically.
 }
 
 function tickLobby(){
-  // No-op for auto countdown; keep broadcasting state if needed.
+  if (state.game) return;
+  const t = now();
+  // Keep lobby counts in sync with sessions
+  const aliveSessions = [...state.sessions.values()].filter(x=>x.alive);
+  const aliveCount = aliveSessions.length;
+  const readyCount = aliveSessions.filter(x=>x.ready).length;
+  state.lobby.count = aliveCount;
+  state.lobby.readyCount = readyCount;
+
+  const prevStatus = state.lobby.status;
+  const prevCountdown = state.lobby.countdown;
+  let changed = false;
+
+  if (state.lobby.status === 'waiting'){
+    const elapsed = t - (state.lobby.gateStartAt || t);
+    if (aliveCount >= 4 && elapsed < GATE_WINDOW_MS){
+      // Hit 4 players within the 20s gate: start countdown immediately
+      state.lobby.status = 'countdown';
+      state.lobby.minRequired = 4;
+      state.lobby.hardStartAt = t + COUNTDOWN_MS;
+      state.lobby.countdown = Math.ceil((state.lobby.hardStartAt - t)/1000);
+      changed = true;
+    } else if (elapsed >= GATE_WINDOW_MS && aliveCount > 2){
+      // After 20s, if we have more than 2 players (>=3), start countdown
+      state.lobby.status = 'countdown';
+      state.lobby.minRequired = 3;
+      state.lobby.hardStartAt = t + COUNTDOWN_MS;
+      state.lobby.countdown = Math.ceil((state.lobby.hardStartAt - t)/1000);
+      changed = true;
+    }
+  } else if (state.lobby.status === 'countdown'){
+    const minReq = state.lobby.minRequired || 2;
+    if (aliveCount < minReq){
+      // Not enough players anymore; cancel and reset gate window
+      state.lobby.status = 'waiting';
+      state.lobby.countdown = 0;
+      state.lobby.hardStartAt = 0;
+      state.lobby.minRequired = 0;
+      state.lobby.gateStartAt = t;
+      changed = true;
+    } else {
+      const secs = Math.max(0, Math.ceil((state.lobby.hardStartAt - t)/1000));
+      if (secs !== state.lobby.countdown){
+        state.lobby.countdown = secs;
+        changed = true;
+      }
+      if (t >= state.lobby.hardStartAt){
+        startGame();
+        return; // startGame() will broadcast updates
+      }
+    }
+  }
+
+  if (changed || prevStatus !== state.lobby.status || prevCountdown !== state.lobby.countdown){
+    broadcast(lobbyPayload());
+  }
 }
 
 function startGame(){
@@ -382,9 +441,11 @@ wss.on('connection', (ws, req)=>{
     } else if (msg.type==='toggle_pause'){
       if (state.game) { state.game.paused = !state.game.paused; }
     } else if (msg.type==='restart'){
-      if (!state.game) return;
-      // simple restart to lobby
-      state.game = null; resetLobbyTimers(); broadcast({ type:'lobby', ...state.lobby });
+      // Only allow restart after the server has declared game over
+      if (!state.game || !state.game.over) return;
+      state.game = null;
+      resetLobbyTimers();
+      broadcast(lobbyPayload());
     }
   });
 
