@@ -137,7 +137,7 @@ function startGame(){
       };
     });
   const grid = createGrid(CONFIG.rows, CONFIG.cols);
-  state.game = { grid, players, bombs:[], flames:[], time: '00:00', startAt: now(), paused:false, lastSnapshotAt:0 };
+  state.game = { grid, players, bombs:[], flames:[], powerups:[], time: '00:00', startAt: now(), paused:false, lastSnapshotAt:0, over:false };
   state.lobby.status='started'; state.lobby.countdown=0;
   broadcast({ type:'lobby', ...state.lobby });
   broadcast({ type:'start' });
@@ -145,12 +145,33 @@ function startGame(){
 
 function endGameIfNeeded(){
   if (!state.game) return;
-  const alive = state.game.players.filter(p=>!p.dead);
+  const g = state.game;
+  const alive = g.players.filter(p=>!p.dead);
   if (alive.length <= 1){
-    // Reset to lobby
-    state.game = null;
-    resetLobbyTimers();
-    broadcast({ type:'lobby', ...state.lobby });
+    if (g.over) return; // already handled
+    // Mark as over to stop further ticks
+    g.over = true;
+    // Send one last snapshot so clients see final lives/dead states
+    const snapshot = buildSnapshot();
+    if (snapshot){
+      wss.clients.forEach(ws=>{
+        const sid = state.wsToSid.get(ws);
+        if (!sid) return;
+        const client = state.sessions.get(sid);
+        if (!client) return;
+        const you = g.players.find(p=>p.id===client.id) || null;
+        send(ws, { type:'snapshot', state: { ...snapshot, you } });
+      });
+    }
+    // Announce game over with winner (if any)
+    const winner = alive[0] ? { id: alive[0].id, nick: alive[0].nick } : null;
+    broadcast({ type:'game_over', winner });
+    // Delay reset so clients can render overlays
+    setTimeout(()=>{
+      state.game = null;
+      resetLobbyTimers();
+      broadcast({ type:'lobby', ...state.lobby });
+    }, 1500);
   }
 }
 
@@ -161,7 +182,7 @@ function hasBombAt(r,c){ return state.game.bombs.some(b=>b.r===r && b.c===c); }
 
 function tickGame(dt){
   const g = state.game; if (!g) return;
-  if (g.paused) return;
+  if (g.paused || g.over) return;
   const currentTime = now();
   // Update time
   g.time = formatTime(currentTime - g.startAt);
@@ -182,7 +203,12 @@ function tickGame(dt){
           p.r = nr;
           p.c = nc;
           p.dir = d.dir;
-          client.nextMoveAt = currentTime + MOVE_INTERVAL_MS;
+          // Movement repeat interval scales with player's speed power
+          const baseRepeat = Math.max(70, Math.round(1000 / (CONFIG.baseSpeed * 2)));
+          const speedLvl = (p.powers && typeof p.powers.speed==='number') ? p.powers.speed : 0;
+          const factor = 1 + 0.5 * speedLvl; // each speed level ~50% faster repeat
+          const repeatMs = Math.max(40, Math.round(baseRepeat / factor));
+          client.nextMoveAt = currentTime + repeatMs;
         }
         break;
       }
@@ -207,6 +233,18 @@ function tickGame(dt){
   g.bombs = g.bombs.filter(b => currentTime - b.at < b.fuse);
   // Clear expired flames
   g.flames = g.flames.filter(f => currentTime - f.at < CONFIG.flameMs);
+  // Pick up power-ups
+  g.players.forEach(p=>{
+    if (p.dead) return;
+    const idx = g.powerups.findIndex(u=>u.r===p.r && u.c===p.c);
+    if (idx !== -1){
+      const u = g.powerups[idx];
+      if (u.kind==='bombs') p.powers.bombs++;
+      else if (u.kind==='range') p.powers.range++;
+      else if (u.kind==='speed') p.powers.speed++;
+      g.powerups.splice(idx,1);
+    }
+  });
   // Damage players
   g.players.forEach(p=>{
     if (p.dead) return;
@@ -235,6 +273,7 @@ function buildSnapshot(){
     players: g.players.map(p=>({ id:p.id, nick:p.nick, r:p.r, c:p.c, dir:p.dir, lives:p.lives, powers:p.powers, dead:p.dead })),
     bombs: g.bombs.map(b=>({ r:b.r, c:b.c })),
     flames: g.flames.map(f=>({ r:f.r, c:f.c })),
+    powerups: (g.powerups||[]).map(u=>({ r:u.r, c:u.c, kind:u.kind })),
     time: g.time,
     paused: g.paused,
     hud: { score: 0 }
@@ -280,18 +319,12 @@ function explodeBomb(g, b){
 }
 
 function maybeDropPowerUp(g, r, c){
-  // 25% chance
+  // 25% chance to spawn a persistent pickup entity
   if (Math.random() < 0.25){
-    // Represent as temporary floor flame that upgrades whoever steps; simplest: instant grant to nearest player on same tile at tick
-    g.flames.push({ r, c, at: now() - 1 }); // visual hint
+    if (!g.powerups) g.powerups = [];
     const kinds = ['bombs','range','speed'];
     const k = kinds[Math.floor(Math.random()*kinds.length)];
-    // mark a pickup entity; for simplicity, grant if a player stands there at tick after this
-    setTimeout(()=>{
-      if (!state.game) return;
-      const pl = state.game.players.find(p=>!p.dead && p.r===r && p.c===c);
-      if (pl){ if (k==='bombs') pl.powers.bombs++; if (k==='range') pl.powers.range++; if (k==='speed') pl.powers.speed++; }
-    }, 100);
+    g.powerups.push({ r, c, kind:k, at: now() });
   }
 }
 

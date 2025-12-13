@@ -1,6 +1,6 @@
 // App bootstrap: routing, state, WebSocket client, rendering (ES module)
 import { h, createRenderer, createState as createStore, createRouter } from './mf.js';
-import { TextInput, Button, Chat, HUD, Grid, PausedOverlay } from './components.js';
+import { TextInput, Button, Chat, HUD, Grid, PausedOverlay, GameOverOverlay } from './components.js';
 import { INPUT, DEFAULT_CONFIG, emptyClientState, interpolatePlayers } from './gameLogic.js';
 import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
@@ -139,6 +139,13 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
           }
         }
         store.setState({ prevSnapshot: prev, lastSnapshot: msg.state, game: msg.state });
+      } else if (msg.type==='game_over'){
+        const stNow = store.getState();
+        const you = (stNow.lastSnapshot && stNow.lastSnapshot.you) || (stNow.game && stNow.game.you) || null;
+        let lost = true;
+        if (you && msg.winner && msg.winner.id === you.id) lost = false;
+        const ui = stNow.ui || {};
+        store.setState({ ui: { ...ui, gameOver: { at: Date.now(), lost, winner: msg.winner || null } } });
       }
     };
   }
@@ -248,14 +255,41 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     if (!g || !g.cells || !g.cells.length){
       return h('div', { class:'card' }, 'Waiting for game state...');
     }
-    function onPauseToggle(){ if (audio.isEnabled()) { audio.togglePause(!g.paused); audio.musicDuck(!g.paused); } send(st.ws, { type:'toggle_pause' }); }
+    
+    const ui = store.getState().ui || {};
+    const youDead = g.you && ((typeof g.you.lives==='number' && g.you.lives <= 0) || g.you.dead);
+    const go = ui.gameOver || null;
+    const showGameOver = !!go || !!youDead;
+    
+    function onPauseToggle(){ 
+      if (!showGameOver && audio.isEnabled()) { 
+        audio.togglePause(!g.paused); 
+        audio.musicDuck(!g.paused); 
+        send(st.ws, { type:'toggle_pause' }); 
+      } 
+    }
+    
     // Continuously ensure duck state reflects pause
     if (audio.isEnabled()) audio.musicDuck(g.paused);
-    function onRestart(){ send(st.ws, { type:'restart' }); }
+    
+    function onRestart(){ 
+      if (showGameOver){
+        const s = store.getState();
+        // Clear any game-over UI and reset client-side game snapshot so overlay cannot persist
+        store.setState({
+          ui: { ...(s.ui||{}), gameOver: null },
+          prevSnapshot: null,
+          lastSnapshot: null,
+          game: emptyClientState()
+        });
+        router.navigate('/lobby');
+      } else {
+        send(st.ws, { type:'restart' });
+      }
+    }
 
-    const ui = store.getState().ui || {};
     return h('div', { class:'card game-wrap' },
-      Grid({ rows:g.rows, cols:g.cols, cells:g.cells, players:g.players, bombs:g.bombs, flames:g.flames }),
+      Grid({ rows:g.rows, cols:g.cols, cells:g.cells, players:g.players, bombs:g.bombs, flames:g.flames, powerups:g.powerups||[] }),
       HUD({ lives: g.you?g.you.lives:3, score: g.hud.score, time: g.time, fps: g.hud.fps, powers: g.you?g.you.powers:{bombs:1,range:1,speed:0}, paused: g.paused, onPauseToggle, onRestart }),
       (lobby && Array.isArray(lobby.players) && lobby.players.length ? null : null),
       // Life loss toast overlay
@@ -265,14 +299,19 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
           h('div', { class:'life-text' }, 'Life Lost! ' + (g.you?('Lives: '+g.you.lives):''))
         )
       ) : null),
-      g.paused ? PausedOverlay() : null
+      (function(){
+        if (!showGameOver) return g.paused ? PausedOverlay() : null;
+        const title = go ? (go.lost===false ? 'YOU WON!' : 'YOU LOST!') : (youDead ? 'YOU LOST!' : 'GAME OVER');
+        const message = go ? (go.lost===false ? 'You are the winner!' : (go.winner ? ('Winner: '+go.winner.nick) : 'You have no lives left!')) : 'You have no lives left!';
+        return GameOverOverlay({ title, message, onRestart });
+      })()
     );
   }
 
   function App(){
     const route = router.current();
-    // Safety: if not connected, never render Lobby; show Home instead
-    if (route==='/lobby') return (store.getState().connected ? Lobby() : Home());
+    // Always render Lobby route; it will update as lobby messages arrive
+    if (route==='/lobby') return Lobby();
     if (route==='/game') return Game();
     return Home();
   }

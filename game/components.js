@@ -99,7 +99,7 @@ export function HUD({lives, score, time, fps, powers, paused, onPauseToggle, onR
   );
 }
 
-export function Grid({rows, cols, cells, players, bombs, flames}){
+export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
   const style = { '--rows': rows, '--cols': cols };
   const gridChildren = getStaticCellNodes(rows, cols, cells);
   // overlay players, bombs, flames as absolutely positioned
@@ -142,10 +142,32 @@ export function Grid({rows, cols, cells, players, bombs, flames}){
   flames.forEach(f=>{
     overlays.push(h('div', { class:'flame', style:{ left:`calc(var(--tile) * ${f.c})`, top:`calc(var(--tile) * ${f.r})`, width:'var(--tile)', height:'var(--tile)' } }));
   });
+  powerups.forEach(u=>{
+    overlays.push(h('div', { class:'powerup kind-'+u.kind, style:{ left:`calc(var(--tile) * ${u.c})`, top:`calc(var(--tile) * ${u.r})`, width:'var(--tile)', height:'var(--tile)' } },
+      h('div', { class:'icon' })
+    ));
+  });
 
   return h('div', { class:'grid', style }, gridChildren.concat(overlays));
 }
 
 export function PausedOverlay(){
-  return h('div', { class:'paused' }, 'Paused');
+  return h('div', { class:'paused-overlay' },
+    h('div', { class:'paused-content' },
+      h('h2', {}, 'PAUSED'),
+      h('p', {}, 'Press ESC to continue')
+    )
+  );
+}
+
+export function GameOverOverlay({ title='GAME OVER', message='You have no lives left!', onRestart }) {
+  return h('div', { class:'game-over-overlay' },
+    h('div', { class:'game-over-content' },
+      h('h2', {}, title),
+      h('p', {}, message),
+      h('div', { class:'button-row' },
+        Button({ label: 'Back to Lobby', onclick: onRestart })
+      )
+    )
+  );
 }

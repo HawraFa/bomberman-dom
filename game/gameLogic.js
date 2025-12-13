@@ -25,6 +25,7 @@ export function emptyClientState(){
     players: [],
     bombs: [],
     flames: [],
+    powerups: [],
     time: 0,
     hud: { score:0, fps:60 },
     paused: false,
