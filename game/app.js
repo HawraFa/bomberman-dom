@@ -103,6 +103,14 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
         // auto-scroll
         setTimeout(()=>{ const el=document.getElementById('chat-log'); if(el) el.scrollTop=el.scrollHeight; },0);
       } else if (msg.type==='start'){
+        // Clear any lingering game-over UI from previous game
+        const st = store.getState();
+        store.setState({
+          ui: { ...(st.ui||{}), gameOver: null, lifeToast: null, lifeToastGuard: null },
+          prevSnapshot: null,
+          lastSnapshot: null,
+          game: emptyClientState()
+        });
         if (audio.isEnabled()){
           audio.start();
           audio.musicStart();
@@ -365,4 +373,3 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     const isActiveRoute = (location.hash==="#/lobby" || location.hash==="#/game");
     if (sid && isActiveRoute){ wsConnect(nick, sid); }
   });
-
