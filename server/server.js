@@ -67,7 +67,7 @@ function createGrid(rows, cols, rnd=Math.random){
 
 // Global lobby/game controller
 const state = {
-  lobby: { status:'waiting', count:0, max:CONFIG.maxPlayers, countdown:0, gateStartAt:0, hardStartAt:0, readyCount:0, minRequired:0 },
+  lobby: { status:'waiting', count:0, max:CONFIG.maxPlayers, countdown:0, gateStartAt:0, gateEndAt:0, hardStartAt:0, readyCount:0, minRequired:0 },
   game: null,
   nextPlayerId: 1,
   // Session management
@@ -88,15 +88,126 @@ function send(ws,obj){ if(ws.readyState===1) ws.send(JSON.stringify(obj)); }
 function makeSid(){ return Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2); }
 function now(){ return Date.now(); }
 
-function resetLobbyTimers(){
-  state.lobby.status='waiting';
-  state.lobby.countdown=0;
-  state.lobby.readyCount=0;
-  state.lobby.gateStartAt = now();
+function startWaitingPhase(t){
+  state.lobby.status = 'waiting';
+  state.lobby.countdown = 0;
+  state.lobby.gateStartAt = t;
+  state.lobby.gateEndAt = 0;
   state.lobby.hardStartAt = 0;
   state.lobby.minRequired = 0;
+}
+
+function startGatePhase(t){
+  state.lobby.status = 'gating';
+  state.lobby.gateStartAt = t;
+  state.lobby.gateEndAt = t + GATE_WINDOW_MS;
+  state.lobby.hardStartAt = 0;
+  state.lobby.minRequired = 0;
+  state.lobby.countdown = Math.max(0, Math.ceil((state.lobby.gateEndAt - t) / 1000));
+}
+
+function startCountdownPhase(t){
+  state.lobby.status = 'countdown';
+  state.lobby.gateEndAt = 0;
+  state.lobby.hardStartAt = t + COUNTDOWN_MS;
+  state.lobby.minRequired = 0;
+  state.lobby.countdown = Math.max(0, Math.ceil((state.lobby.hardStartAt - t) / 1000));
+}
+
+function computeAliveSessions(){
+  const aliveSessions = [...state.sessions.values()].filter(x=>x.alive);
+  const aliveCount = aliveSessions.length;
+  const readyCount = aliveSessions.filter(x=>x.ready).length;
+  return { aliveSessions, aliveCount, readyCount };
+}
+
+function updateLobby(t, prevAliveCount, forceBroadcast=false){
+  if (state.game) return;
+  const { aliveCount, readyCount } = computeAliveSessions();
+  const prevStatus = state.lobby.status;
+  const prevCountdown = state.lobby.countdown;
+
+  state.lobby.count = aliveCount;
+  state.lobby.readyCount = readyCount;
+
+  let changed = false;
+
+  // Requirement: whenever a player leaves, reset any active timers.
+  if (typeof prevAliveCount === 'number' && aliveCount < prevAliveCount){
+    startWaitingPhase(t);
+    changed = true;
+  }
+
+  // 1 player (or 0): no timer, cannot start.
+  if (aliveCount < 2){
+    if (state.lobby.status !== 'waiting' || state.lobby.countdown !== 0){
+      startWaitingPhase(t);
+      changed = true;
+    }
+  } else if (aliveCount >= 4){
+    // 4 players: immediately start a 10s countdown (no 20s gate).
+    if (state.lobby.status !== 'countdown'){
+      startCountdownPhase(t);
+      changed = true;
+    }
+  } else {
+    // 2-3 players: 20s gate window, then 10s countdown.
+    if (state.lobby.status === 'waiting'){
+      startGatePhase(t);
+      changed = true;
+    }
+  }
+
+  if (state.lobby.status === 'gating'){
+    if (aliveCount >= 4){
+      startCountdownPhase(t);
+      changed = true;
+    } else {
+      const endAt = state.lobby.gateEndAt || (state.lobby.gateStartAt + GATE_WINDOW_MS);
+      state.lobby.gateEndAt = endAt;
+      const secs = Math.max(0, Math.ceil((endAt - t) / 1000));
+      if (secs !== state.lobby.countdown){
+        state.lobby.countdown = secs;
+        changed = true;
+      }
+      if (t >= endAt && aliveCount >= 2){
+        startCountdownPhase(t);
+        changed = true;
+      }
+    }
+  }
+
+  if (state.lobby.status === 'countdown'){
+    const endAt = state.lobby.hardStartAt || (t + COUNTDOWN_MS);
+    state.lobby.hardStartAt = endAt;
+    const secs = Math.max(0, Math.ceil((endAt - t) / 1000));
+    if (secs !== state.lobby.countdown){
+      state.lobby.countdown = secs;
+      changed = true;
+    }
+    if (t >= endAt){
+      if (aliveCount >= 2){
+        startGame();
+        return;
+      }
+      startWaitingPhase(t);
+      changed = true;
+    }
+  }
+
+  if (forceBroadcast || changed || prevStatus !== state.lobby.status || prevCountdown !== state.lobby.countdown){
+    broadcast(lobbyPayload());
+  }
+}
+
+function resetLobbyTimers(){
+  const t = now();
+  startWaitingPhase(t);
+  state.lobby.readyCount = 0;
   // reset ready flags
   state.sessions.forEach(c=>{ c.ready=false; });
+  // Re-apply auto-start rules based on current player count.
+  updateLobby(t, state.lobby.count, true);
 }
 
 function addChatEntry(nick, text, id){
@@ -112,62 +223,9 @@ function tryStartCountdown(){
 }
 
 function tickLobby(){
-  if (state.game) return;
   const t = now();
-  // Keep lobby counts in sync with sessions
-  const aliveSessions = [...state.sessions.values()].filter(x=>x.alive);
-  const aliveCount = aliveSessions.length;
-  const readyCount = aliveSessions.filter(x=>x.ready).length;
-  state.lobby.count = aliveCount;
-  state.lobby.readyCount = readyCount;
-
-  const prevStatus = state.lobby.status;
-  const prevCountdown = state.lobby.countdown;
-  let changed = false;
-
-  if (state.lobby.status === 'waiting'){
-    const elapsed = t - (state.lobby.gateStartAt || t);
-    if (aliveCount >= 4 && elapsed < GATE_WINDOW_MS){
-      // Hit 4 players within the 20s gate: start countdown immediately
-      state.lobby.status = 'countdown';
-      state.lobby.minRequired = 4;
-      state.lobby.hardStartAt = t + COUNTDOWN_MS;
-      state.lobby.countdown = Math.ceil((state.lobby.hardStartAt - t)/1000);
-      changed = true;
-    } else if (elapsed >= GATE_WINDOW_MS && aliveCount > 2){
-      // After 20s, if we have more than 2 players (>=3), start countdown
-      state.lobby.status = 'countdown';
-      state.lobby.minRequired = 3;
-      state.lobby.hardStartAt = t + COUNTDOWN_MS;
-      state.lobby.countdown = Math.ceil((state.lobby.hardStartAt - t)/1000);
-      changed = true;
-    }
-  } else if (state.lobby.status === 'countdown'){
-    const minReq = state.lobby.minRequired || 2;
-    if (aliveCount < minReq){
-      // Not enough players anymore; cancel and reset gate window
-      state.lobby.status = 'waiting';
-      state.lobby.countdown = 0;
-      state.lobby.hardStartAt = 0;
-      state.lobby.minRequired = 0;
-      state.lobby.gateStartAt = t;
-      changed = true;
-    } else {
-      const secs = Math.max(0, Math.ceil((state.lobby.hardStartAt - t)/1000));
-      if (secs !== state.lobby.countdown){
-        state.lobby.countdown = secs;
-        changed = true;
-      }
-      if (t >= state.lobby.hardStartAt){
-        startGame();
-        return; // startGame() will broadcast updates
-      }
-    }
-  }
-
-  if (changed || prevStatus !== state.lobby.status || prevCountdown !== state.lobby.countdown){
-    broadcast(lobbyPayload());
-  }
+  const prevCount = state.lobby.count;
+  updateLobby(t, prevCount);
 }
 
 function startGame(){
@@ -413,9 +471,8 @@ wss.on('connection', (ws, req)=>{
   // Bind ws -> sid
   state.wsToSid.set(ws, sid);
 
-  // Update lobby counts
-  state.lobby.count = [...state.sessions.values()].filter(x=>x.alive).length;
-  state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.alive && x.ready).length;
+  // Update lobby state/timers immediately (auto-start rules)
+  updateLobby(now(), state.lobby.count, false);
 
   // Send personalized payload including yourId and sid
   send(ws, { ...lobbyPayload(), yourId: client.id, sid });
@@ -432,12 +489,10 @@ wss.on('connection', (ws, req)=>{
     } else if (msg.type==='input'){
       if(!c) return; c.input = msg.input||{};
     } else if (msg.type==='ready'){
+      // No-op for backwards compatibility (older clients may still send it).
       if(!c) return;
-      if (!c.ready){ c.ready = true; state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.alive && x.ready).length; }
-      broadcast(lobbyPayload());
-      const playerCount = [...state.sessions.values()].filter(x=>x.alive).length;
-      const allReady = playerCount >= 2 && [...state.sessions.values()].filter(x=>x.alive).every(x=>x.ready);
-      if (allReady && state.lobby.status==='waiting' && !state.game){ startGame(); }
+      if (!c.ready){ c.ready = true; }
+      updateLobby(now(), state.lobby.count, true);
     } else if (msg.type==='toggle_pause'){
       if (state.game) { state.game.paused = !state.game.paused; }
     } else if (msg.type==='restart'){
@@ -455,27 +510,24 @@ wss.on('connection', (ws, req)=>{
     if (!sid) return;
     const c = state.sessions.get(sid);
     if (!c) return;
+    const prevCount = state.lobby.count;
     // Mark as temporarily offline and schedule cleanup if no reconnection
     c.alive = false;
-    // Recompute counts (keep session during grace period)
-    state.lobby.count = [...state.sessions.values()].filter(x=>x.alive).length;
-    state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.alive && x.ready).length;
-    broadcast(lobbyPayload());
+    // Reset timers immediately on leave (requirement)
+    updateLobby(now(), prevCount, true);
     const timeout = setTimeout(()=>{
       // If still offline, remove session
       const cur = state.sessions.get(sid);
       if (cur && !cur.alive){
         state.sessions.delete(sid);
         state.pendingCleanup.delete(sid);
-        state.lobby.count = [...state.sessions.values()].filter(x=>x.alive).length;
-        state.lobby.readyCount = [...state.sessions.values()].filter(x=>x.alive && x.ready).length;
-        broadcast(lobbyPayload());
+        updateLobby(now(), state.lobby.count, true);
         if (state.sessions.size===0){ state.game=null; resetLobbyTimers(); state.chat = []; }
       }
     }, 10000); // 10s grace period to survive page refresh
     state.pendingCleanup.set(sid, timeout);
   });
-});
+ });
 
 // Main loops
 let lastTick = Date.now();

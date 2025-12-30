@@ -55,13 +55,7 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     ws.onopen = ()=>{
       if (reconnectTimer){ clearTimeout(reconnectTimer); reconnectTimer=null; }
       retryDelay = 300;
-      store.setState({ connected:true, ws }, () => {
-        // Auto-send ready status when connected
-        const state = store.getState();
-        if (state.ws && state.ws.readyState === WebSocket.OPEN) {
-          state.ws.send(JSON.stringify({ type: 'ready' }));
-        }
-      });
+      store.setState({ connected:true, ws });
     };
     ws.onclose = ()=>{
       store.setState({ connected:false, ws:null });
@@ -106,7 +100,7 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
         // Clear any lingering game-over UI from previous game
         const st = store.getState();
         store.setState({
-          ui: { ...(st.ui||{}), gameOver: null, lifeToast: null, lifeToastGuard: null },
+          ui: { ...(st.ui||{}), gameOver: null, lifeToast: null, lifeToastGuard: null, powerToast: null, powerToastGuard: null },
           prevSnapshot: null,
           lastSnapshot: null,
           game: emptyClientState()
@@ -145,6 +139,30 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
               }, 1400);
             }
           }
+
+          // Power-up pickup toasts (bombs, range, speed)
+          try {
+            const prevYouP = prev.you && prev.you.powers ? prev.you.powers : null;
+            const nextYouP = msg.state.you && msg.state.you.powers ? msg.state.you.powers : null;
+            if (prevYouP && nextYouP && st.ui.powerToastGuard !== msg.state.time){
+              const msgs = [];
+              const types = [];
+              if ((nextYouP.bombs||0) > (prevYouP.bombs||0)) { msgs.push('More bombs!'); types.push('bombs'); }
+              if ((nextYouP.range||0) > (prevYouP.range||0)) { msgs.push('More flame!'); types.push('range'); }
+              if ((nextYouP.speed||0) > (prevYouP.speed||0)) { msgs.push('More speed!'); types.push('speed'); }
+              if (msgs.length){
+                if (audio.isEnabled && audio.isEnabled()) audio.step();
+                const toast = { msgs, at: Date.now(), type: (types.length===1?types[0]:'multi') };
+                store.setState({ ui: { ...st.ui, powerToast: toast, powerToastGuard: msg.state.time } });
+                setTimeout(()=>{
+                  const s2 = store.getState();
+                  if (s2.ui && s2.ui.powerToast === toast){
+                    store.setState({ ui: { ...s2.ui, powerToast: null } });
+                  }
+                }, 1400);
+              }
+            }
+          } catch(e){}
         }
         // If the snapshot shows that you died and no game-over UI is set yet, set it now
         // so the overlay remains stable when the subsequent 'game_over' message arrives.
@@ -227,30 +245,32 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
   function Lobby(){
     const st = store.getState();
-    const { count, max, status, countdown, readyCount, myReady, players=[], yourId } = st.lobby;
+    const { count, max, status, countdown, players=[], yourId } = st.lobby;
     function onSend(text){ send(st.ws, { type:'chat', text }); }
-    function onReady(){ 
-      if (myReady) return; 
-      send(st.ws, { type:'ready' }); 
-      store.setState({ lobby: { ...st.lobby, myReady: true } });
+
+    const statusLabel = (status === 'gating') ? 'waiting' : status;
+    let lobbyTimerLine = null;
+    if (count < 2){
+      lobbyTimerLine = h('div', { class:'small' }, 'Waiting room: need at least 2 players to start.');
+    } else if (status === 'gating'){
+      lobbyTimerLine = h('div', { class:'timer' }, `Waiting: ${Math.max(0, countdown||0)}s`);
+    } else if (status === 'countdown'){
+      lobbyTimerLine = h('div', { class:'timer' }, `Starting in ${Math.max(0, countdown||0)}s`);
     }
-    const canStart = count >= 2 && !myReady;
-    const startLabel = myReady ? 'Waiting for others...' : (count >= 2 ? 'Start' : 'Waiting for players...');
+
     return h('div', { class:'card col' },
       h('h3', {}, 'Lobby'),
       h('div', { class:'counter' }, `Players: ${count}/${max}`),
-      h('div', {}, `Ready: ${readyCount}/${count}`),
-      h('div', {}, `Status: ${status}`),
-      (status === 'countdown' ? h('div', { class:'timer' }, `Starting in ${Math.max(0, countdown||0)}s`) : null),
+      h('div', {}, `Status: ${statusLabel}`),
+      lobbyTimerLine,
       h('div', { class:'col' },
         h('div', { class:'small' }, 'Players in lobby:'),
         ...players.map(p=> {
           const isMe = yourId && p.id === yourId;
-          const label = `${p.ready ? '✓ ' : ''}${p.nick}${isMe ? ' (me)' : ''}`;
+          const label = `${p.nick}${isMe ? ' (me)' : ''}`;
           return h('div', {}, label);
         })
       ),
-      h('div', {}, Button({ label: startLabel, onclick: onReady, disabled: !canStart })),
       Chat({ log: st.chat, onSend, yourId }),
       Button({label:'Leave', onclick:()=>{ 
         try{ localStorage.removeItem('sid'); }catch{}
@@ -317,6 +337,12 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
         h('div', { class:'life-toast-inner' },
           h('div', { class:'life-icon' }),
           h('div', { class:'life-text' }, 'Life Lost! ' + (g.you?('Lives: '+g.you.lives):''))
+        )
+      ) : null),
+      (ui.powerToast ? h('div', { class:'power-toast' },
+        h('div', { class: 'life-toast-inner power-toast-inner' + (ui.powerToast.type ? (' type-'+ui.powerToast.type) : '') },
+          h('div', { class: 'power-icon' + (ui.powerToast.type ? (' type-'+ui.powerToast.type) : '') }),
+          h('div', { class: 'life-text power-text' + (ui.powerToast.type ? (' type-'+ui.powerToast.type) : '') }, (ui.powerToast.msgs||[]).join(' '))
         )
       ) : null),
       (function(){
