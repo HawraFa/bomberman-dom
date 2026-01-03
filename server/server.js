@@ -124,7 +124,9 @@ function computeAliveSessions(){
 }
 
 function updateLobby(t, prevAliveCount, forceBroadcast=false){
-  if (state.game) return;
+  // Only skip lobby updates if there's an active (not finished) game
+  // Allow updates when game is over so players can return to lobby
+  if (state.game && !state.game.over) return;
   const { aliveCount, readyCount } = computeAliveSessions();
   const prevStatus = state.lobby.status;
   const prevCountdown = state.lobby.countdown;
@@ -285,12 +287,9 @@ function endGameIfNeeded(){
     // Announce game over with winner (if any)
     const winner = alive[0] ? { id: alive[0].id, nick: alive[0].nick } : null;
     broadcast({ type:'game_over', winner });
-    // Delay reset so clients can render overlays
-    setTimeout(()=>{
-      state.game = null;
-      resetLobbyTimers();
-      broadcast({ type:'lobby', ...state.lobby });
-    }, 1500);
+    // Don't automatically reset game or broadcast lobby - players remain in game
+    // until they explicitly send "leave" message. This prevents them from appearing
+    // in lobby until they click "Back to Lobby" button.
   }
 }
 
