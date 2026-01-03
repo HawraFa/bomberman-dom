@@ -1,6 +1,6 @@
 // App bootstrap: routing, state, WebSocket client, rendering (ES module)
 import { h, createRenderer, createState as createStore, createRouter } from './mf.js';
-import { TextInput, Button, Chat, HUD, Grid, PausedOverlay, GameOverOverlay } from './components.js';
+import { TextInput, Button, Chat, HUD, Grid, GameOverOverlay } from './components.js';
 import { INPUT, DEFAULT_CONFIG, emptyClientState, interpolatePlayers } from './gameLogic.js';
 import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
@@ -189,6 +189,55 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
         if (you && msg.winner && msg.winner.id === you.id) lost = false;
         const ui = stNow.ui || {};
         store.setState({ ui: { ...ui, gameOver: { at: Date.now(), lost, winner: msg.winner || null, server: true } } });
+      } else if (msg.type==='player_left'){
+        const stNow = store.getState();
+        const ui = stNow.ui || {};
+        const playerName = msg.player && msg.player.nick ? msg.player.nick : ('Player ' + (msg.player?.id || ''));
+        const playerId = msg.player && msg.player.id;
+
+        // Remove the player from the game state immediately so they disappear
+        const lastSnap = stNow.lastSnapshot || null;
+        const prevSnap = stNow.prevSnapshot || null;
+        const gameState = stNow.game || emptyClientState();
+
+        if (playerId && lastSnap && lastSnap.players) {
+          lastSnap.players = lastSnap.players.filter(p => p.id !== playerId);
+        }
+        if (playerId && prevSnap && prevSnap.players) {
+          prevSnap.players = prevSnap.players.filter(p => p.id !== playerId);
+        }
+        if (playerId && gameState.players) {
+          gameState.players = gameState.players.filter(p => p.id !== playerId);
+        }
+
+        // Show player left toast
+        const leftToast = { playerName, at: Date.now() };
+        store.setState({
+          ui: { ...ui, playerLeftToast: leftToast },
+          lastSnapshot: lastSnap,
+          prevSnapshot: prevSnap,
+          game: gameState
+        });
+        setTimeout(() => {
+          const s = store.getState();
+          if (s.ui && s.ui.playerLeftToast === leftToast) {
+            store.setState({ ui: { ...s.ui, playerLeftToast: null } });
+          }
+        }, 3000);
+
+        // If only one player remaining, declare victory
+        if (msg.remainingPlayers === 1) {
+          setTimeout(() => {
+            const s = store.getState();
+            store.setState({
+              ui: {
+                ...(s.ui||{}),
+                playerLeftToast: null, // Clear the toast when showing victory
+                gameOver: { at: Date.now(), lost: false, winner: null, server: true, reason: 'last_standing' }
+              }
+            });
+          }, 1500);
+        }
       }
     };
   }
@@ -306,39 +355,47 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     const youDead = g.you && ((typeof g.you.lives==='number' && g.you.lives <= 0) || g.you.dead);
     const go = ui.gameOver || null;
     const showGameOver = !!go || !!youDead;
-    
-    function onPauseToggle(){ 
-      if (!showGameOver && audio.isEnabled()) { 
-        audio.togglePause(!g.paused); 
-        audio.musicDuck(!g.paused); 
-        send(st.ws, { type:'toggle_pause' }); 
-      } 
+
+    function onLeave(){
+      const confirmed = confirm('Are you sure you want to leave the game?');
+      if (!confirmed) return;
+
+      // Send leave message to server so other players are notified
+      const s = store.getState();
+      send(s.ws, { type: 'leave' });
+
+      // Clear game state
+      store.setState({
+        ui: { ...(s.ui||{}), gameOver: null },
+        prevSnapshot: null,
+        lastSnapshot: null,
+        game: emptyClientState()
+      });
+
+      // Navigate to lobby
+      router.navigate('/lobby');
     }
-    
-    // Continuously ensure duck state reflects pause
-    if (audio.isEnabled()) audio.musicDuck(g.paused);
-    
-    function onRestart(){ 
-      if (showGameOver){
-        const s = store.getState();
-        // Clear any game-over UI and reset client-side game snapshot so overlay cannot persist
-        store.setState({
-          ui: { ...(s.ui||{}), gameOver: null },
-          prevSnapshot: null,
-          lastSnapshot: null,
-          game: emptyClientState()
-        });
-        // Only ask the server to reset if the Game Over was server-declared (not just local death)
-        if (go && go.server) { send(s.ws, { type:'restart' }); }
-        router.navigate('/lobby');
-      } else {
-        send(st.ws, { type:'restart' });
-      }
+
+    function onRestart(){
+      const s = store.getState();
+
+      // Send leave message to server to remove player from game
+      send(s.ws, { type: 'leave' });
+
+      // Clear any game-over UI and reset client-side game snapshot so overlay cannot persist
+      store.setState({
+        ui: { ...(s.ui||{}), gameOver: null },
+        prevSnapshot: null,
+        lastSnapshot: null,
+        game: emptyClientState()
+      });
+
+      router.navigate('/lobby');
     }
 
     return h('div', { class:'card game-wrap' },
       Grid({ rows:g.rows, cols:g.cols, cells:g.cells, players:g.players, bombs:g.bombs, flames:g.flames, powerups:g.powerups||[] }),
-      HUD({ lives: g.you?g.you.lives:3, score: g.hud.score, time: g.time, fps: g.hud.fps, powers: g.you?g.you.powers:{bombs:1,range:1,speed:0}, paused: g.paused, onPauseToggle, onRestart }),
+      HUD({ lives: g.you?g.you.lives:3, score: g.hud.score, time: g.time, fps: g.hud.fps, powers: g.you?g.you.powers:{bombs:1,range:1,speed:0}, onLeave }),
       (lobby && Array.isArray(lobby.players) && lobby.players.length ? null : null),
       // Life loss toast overlay
       (ui.lifeToast ? h('div', { class:'life-toast' },
@@ -353,12 +410,20 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
           h('div', { class: 'life-text power-text' + (ui.powerToast.type ? (' type-'+ui.powerToast.type) : '') }, (ui.powerToast.msgs||[]).join(' '))
         )
       ) : null),
-      (function(){
-        if (!showGameOver) return g.paused ? PausedOverlay() : null;
+      (ui.playerLeftToast ? h('div', { class:'player-left-toast' },
+        h('div', { class:'life-toast-inner' },
+          h('div', { class:'life-text' }, ui.playerLeftToast.playerName + ' left the game')
+        )
+      ) : null),
+      (showGameOver ? (function(){
+        const isLastStanding = go && go.reason === 'last_standing';
         const title = go ? (go.lost===false ? 'YOU WON!' : 'YOU LOST!') : (youDead ? 'YOU LOST!' : 'GAME OVER');
-        const message = go ? (go.lost===false ? 'You are the winner!' : (go.winner ? ('Winner: '+go.winner.nick) : 'You have no lives left!')) : 'You have no lives left!';
+        const message = go ? (
+          go.lost===false ? (isLastStanding ? 'Last player standing! Congratulations!' : 'You are the winner!') :
+          (go.winner ? ('Winner: '+go.winner.nick) : 'You have no lives left!')
+        ) : 'You have no lives left!';
         return GameOverOverlay({ title, message, onRestart });
-      })()
+      })() : null)
     );
   }
 

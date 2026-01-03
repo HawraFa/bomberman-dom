@@ -79,8 +79,10 @@ const state = {
 
 function broadcast(obj){ const msg = JSON.stringify(obj); wss.clients.forEach(c=>{ if(c.readyState===1) c.send(msg); }); }
 function lobbyPayload(){
+  // Only show players who are NOT currently in an active game
+  const inGameIds = state.game ? new Set(state.game.players.map(p => p.id)) : new Set();
   const players = [...state.sessions.values()]
-    .filter(c=>c.alive)
+    .filter(c => c.alive && !inGameIds.has(c.id))
     .map(c=>({ id:c.id, nick:c.nick, ready:!!c.ready }));
   return { type:'lobby', ...state.lobby, players };
 }
@@ -501,6 +503,55 @@ wss.on('connection', (ws, req)=>{
       state.game = null;
       resetLobbyTimers();
       broadcast(lobbyPayload());
+    } else if (msg.type==='leave'){
+      // Player wants to leave the game
+      if (!c) return;
+
+      // Get player info before removing
+      const playerInfo = { id: c.id, nick: c.nick };
+
+      // If there's an active game (even if over), remove player from it
+      if (state.game) {
+        const playerIdx = state.game.players.findIndex(p => p.id === c.id);
+        if (playerIdx !== -1) {
+          // Remove the player from the game
+          state.game.players.splice(playerIdx, 1);
+
+          // Only send player_left notification if game is not over (during active gameplay)
+          if (!state.game.over) {
+            // Count remaining alive players
+            const remainingPlayers = state.game.players.filter(p => !p.dead).length;
+
+            // Broadcast to all OTHER clients that this player left
+            wss.clients.forEach(otherWs => {
+              if (otherWs !== ws && otherWs.readyState === 1) {
+                send(otherWs, {
+                  type: 'player_left',
+                  player: playerInfo,
+                  remainingPlayers: remainingPlayers
+                });
+              }
+            });
+
+            // If only one player remains, mark game as over so the tick doesn't auto-end it
+            if (state.game.players.length === 1) {
+              state.game.over = true;
+            }
+          }
+
+          // If no players remain, end the game and reset lobby
+          if (state.game.players.length === 0) {
+            state.game = null;
+            resetLobbyTimers();
+          }
+        }
+      }
+
+      // Keep client alive and in lobby (they're just leaving the game, not disconnecting)
+      c.ready = false;
+
+      // Update lobby state so other players can see them
+      updateLobby(now(), state.lobby.count, true);
     }
   });
 

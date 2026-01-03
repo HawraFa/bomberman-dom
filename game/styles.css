@@ -851,6 +851,20 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 .power-text.type-range{ color:#fde047; text-shadow: 0 1px 2px rgba(0,0,0,0.4); }
 .power-text.type-speed{ color:#34d399; }
 
+/* Player left toast notification */
+.player-left-toast{
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  pointer-events:none; z-index: 21;
+}
+.player-left-toast .life-toast-inner{
+  border:1px solid #f59e0b;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.45), 0 0 0 2px rgba(245,158,11,0.25) inset;
+  color:#fef3c7;
+}
+.player-left-toast .life-text{
+  color:#fde68a;
+}
+
 .power-icon.type-bombs{ background:#0ea5e9; box-shadow:0 0 6px rgba(14,165,233,0.35); }
 .power-icon.type-range{ background:#fde047; box-shadow:0 0 6px rgba(253,224,71,0.35); color:#111; }
 .power-icon.type-speed{ background:#34d399; box-shadow:0 0 6px rgba(52,211,153,0.35); }

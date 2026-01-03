@@ -82,7 +82,7 @@ export function Chat({log, onSend, yourId}){
   );
 }
 
-export function HUD({lives, score, time, fps, powers, paused, onPauseToggle, onRestart}){
+export function HUD({lives, score, time, fps, powers, onLeave}){
   return h('div', { class:'hud col' },
     h('div', { class:'row' }, h('div', {}, 'Lives'), h('div', { class:'badge' }, String(lives))),
     h('div', { class:'row' }, h('div', {}, 'Score'), h('div', { class:'badge' }, String(score))),
@@ -93,8 +93,7 @@ export function HUD({lives, score, time, fps, powers, paused, onPauseToggle, onR
       h('span', { class:'power speed', title:'Speed '+powers.speed })
     )),
     h('div', { class:'row' },
-      Button({label: paused?'Continue':'Pause', onclick:onPauseToggle}),
-      Button({label: 'Restart', onclick:onRestart, kind:'danger'})
+      Button({label: 'Leave', onclick:onLeave, kind:'danger'})
     )
   );
 }
@@ -167,15 +166,6 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
   if (t2 - t0 > 2) console.log(`[GRID TOTAL] ${(t2-t0).toFixed(2)}ms (${players.length}p, ${bombs.length}b, ${flames.length}f, ${powerups.length}pu)`);
 
   return h('div', { class:'grid', style }, gridChildren.concat(overlays));
-}
-
-export function PausedOverlay(){
-  return h('div', { class:'paused-overlay' },
-    h('div', { class:'paused-content' },
-      h('h2', {}, 'PAUSED'),
-      h('p', {}, 'Press ESC to continue')
-    )
-  );
 }
 
 export function GameOverOverlay({ title='GAME OVER', message='You have no lives left!', onRestart }) {
