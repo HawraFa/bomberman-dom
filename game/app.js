@@ -41,6 +41,7 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
   let reconnectTimer = null;
   let retryDelay = 300; // ms, capped
+  let gameOverHandled = false; // Guard to prevent duplicate game_over handling
 
   function wsConnect(nick, sid){
     const url = new URL(window.__SERVER_ORIGIN__);
@@ -99,6 +100,7 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
       } else if (msg.type==='start'){
         // Clear any lingering game-over UI from previous game
         const st = store.getState();
+        gameOverHandled = false; // Reset guard for new game
         store.setState({
           ui: { ...(st.ui||{}), gameOver: null, lifeToast: null, lifeToastGuard: null, powerToast: null, powerToastGuard: null },
           prevSnapshot: null,
@@ -148,17 +150,16 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
             requestAnimationFrame(() => audio.loseLife());
             if (st.ui.lifeToastGuard !== msg.state.time){
               const toast = { msg: 'Life Lost!', lives: nextLives, at: Date.now() };
-              // Defer toast UI update to next frame to avoid competing with game state rendering
-              requestAnimationFrame(() => {
-                const s = store.getState();
-                store.setState({ ui: { ...s.ui, lifeToast: toast, lifeToastGuard: msg.state.time } });
-                setTimeout(()=>{
-                  const s2 = store.getState();
-                  if (s2.ui && s2.ui.lifeToast === toast){
-                    store.setState({ ui: { ...s2.ui, lifeToast: null } });
-                  }
-                }, 1400);
-              });
+              const toastTime = msg.state.time;
+              // Set toast synchronously to avoid async race conditions with gameOver
+              const freshState = store.getState();
+              store.setState({ ui: { ...freshState.ui, lifeToast: toast, lifeToastGuard: toastTime } });
+              setTimeout(()=>{
+                const s2 = store.getState();
+                if (s2.ui && s2.ui.lifeToast === toast){
+                  store.setState({ ui: { ...s2.ui, lifeToast: null } });
+                }
+              }, 1400);
             }
           }
 
@@ -181,38 +182,47 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
                   requestAnimationFrame(() => audio.step());
                 }
                 const toast = { msgs, at: Date.now(), type: (types.length===1?types[0]:'multi') };
-                // Defer toast UI update to next frame to avoid competing with game state rendering
-                requestAnimationFrame(() => {
-                  const s = store.getState();
-                  store.setState({ ui: { ...s.ui, powerToast: toast, powerToastGuard: msg.state.time } });
-                  setTimeout(()=>{
-                    const s2 = store.getState();
-                    if (s2.ui && s2.ui.powerToast === toast){
-                      store.setState({ ui: { ...s2.ui, powerToast: null } });
-                    }
-                  }, 1400);
-                });
+                const toastTime = msg.state.time;
+                // Set toast synchronously to avoid async race conditions with gameOver
+                const freshState = store.getState();
+                store.setState({ ui: { ...freshState.ui, powerToast: toast, powerToastGuard: toastTime } });
+                setTimeout(()=>{
+                  const s2 = store.getState();
+                  if (s2.ui && s2.ui.powerToast === toast){
+                    store.setState({ ui: { ...s2.ui, powerToast: null } });
+                  }
+                }, 1400);
               }
             }
           } catch(e){}
         }
-        // If the snapshot shows that you died and no game-over UI is set yet, set it now
-        // so the overlay remains stable when the subsequent 'game_over' message arrives.
-        const youNow = msg.state && msg.state.you ? msg.state.you : null;
-        const youDeadNow = !!(youNow && ((typeof youNow.lives==='number' && youNow.lives <= 0) || youNow.dead));
-        const hasGameOverUi = !!(st.ui && st.ui.gameOver);
-        const nextUpdates = { prevSnapshot: prev, lastSnapshot: msg.state, game: msg.state };
-        if (youDeadNow && !hasGameOverUi){
-          nextUpdates.ui = { ...(st.ui||{}), gameOver: { at: Date.now(), lost: true, winner: null, server: false } };
+        // Update game state - do NOT set gameOver here to avoid double-render flash
+        // Only the official 'game_over' message should set the overlay
+        // CRITICAL: Preserve existing ui to prevent clearing gameOver when snapshots arrive after game_over
+        const updates = { prevSnapshot: prev, lastSnapshot: msg.state, game: msg.state };
+        if (st.ui) {
+          updates.ui = st.ui;
         }
-        store.setState(nextUpdates);
+        store.setState(updates);
       } else if (msg.type==='game_over'){
+        // Guard: prevent duplicate handling if server sends message multiple times
+        // Also check if gameOver already exists to prevent duplicates
         const stNow = store.getState();
+        const existingGameOver = stNow.ui && stNow.ui.gameOver;
+        if (gameOverHandled || existingGameOver) {
+          // If gameOver already exists, don't create duplicate
+          return;
+        }
+        gameOverHandled = true;
+
         const you = (stNow.lastSnapshot && stNow.lastSnapshot.you) || (stNow.game && stNow.game.you) || null;
         let lost = true;
         if (you && msg.winner && msg.winner.id === you.id) lost = false;
         const ui = stNow.ui || {};
-        store.setState({ ui: { ...ui, gameOver: { at: Date.now(), lost, winner: msg.winner || null, server: true } } });
+        // Only set gameOver if it doesn't already exist
+        if (!ui.gameOver) {
+          store.setState({ ui: { ...ui, gameOver: { at: Date.now(), lost, winner: msg.winner || null, server: true } } });
+        }
       } else if (msg.type==='player_left'){
         const stNow = store.getState();
         const ui = stNow.ui || {};
@@ -252,6 +262,10 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
         // If only one player remaining, declare victory
         if (msg.remainingPlayers === 1) {
           setTimeout(() => {
+            // Only show victory if gameOver hasn't been handled yet (in case game_over message also arrives)
+            if (gameOverHandled) return;
+            gameOverHandled = true;
+
             const s = store.getState();
             store.setState({
               ui: {
@@ -382,11 +396,11 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     if (!g || !g.cells || !g.cells.length){
       return h('div', { class:'card' }, 'Waiting for game state...');
     }
-    
-    const ui = store.getState().ui || {};
-    const youDead = g.you && ((typeof g.you.lives==='number' && g.you.lives <= 0) || g.you.dead);
+
+    // CRITICAL: Use ui from the same state snapshot to avoid race conditions
+    const ui = st.ui || {};
     const go = ui.gameOver || null;
-    const showGameOver = !!go || !!youDead;
+    const showGameOver = !!go;
 
     function onLeave(){
       const confirmed = confirm('Are you sure you want to leave the game?');
@@ -453,13 +467,12 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
           h('div', { class:'life-text' }, ui.playerLeftToast.playerName + ' left the game')
         )
       ) : null),
-      (showGameOver ? (function(){
-        const isLastStanding = go && go.reason === 'last_standing';
-        const title = go ? (go.lost===false ? 'YOU WON!' : 'YOU LOST!') : (youDead ? 'YOU LOST!' : 'GAME OVER');
-        const message = go ? (
-          go.lost===false ? (isLastStanding ? 'Last player standing! Congratulations!' : 'You are the winner!') :
-          (go.winner ? ('Winner: '+go.winner.nick) : 'You have no lives left!')
-        ) : 'You have no lives left!';
+      (showGameOver && go ? (function(){
+        const isLastStanding = go.reason === 'last_standing';
+        const title = go.lost===false ? 'YOU WON!' : 'YOU LOST!';
+        const message = go.lost===false ?
+          (isLastStanding ? 'Last player standing! Congratulations!' : 'You are the winner!') :
+          (go.winner ? ('Winner: '+go.winner.nick) : 'You have no lives left!');
         return GameOverOverlay({ title, message, onRestart });
       })() : null)
     );
