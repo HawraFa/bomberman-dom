@@ -123,10 +123,17 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
   const overlays = [];
   // Optimize flame collision check - create Set for O(1) lookups instead of O(n) for each player
   const flameSet = new Set();
-  for (let i = 0; i < flames.length; i++) {
+  const flamesLen = flames.length;
+  for (let i = 0; i < flamesLen; i++) {
     flameSet.add(`${flames[i].r},${flames[i].c}`);
   }
-  players.filter(p=>!p.dead).forEach(p=>{
+
+  // PERFORMANCE: Use for loops instead of filter+forEach to reduce GC pressure
+  const playersLen = players.length;
+  for (let i = 0; i < playersLen; i++) {
+    const p = players[i];
+    if (p.dead) continue;
+
     // Player body
     const moving = !(Number.isInteger(p.r) && Number.isInteger(p.c));
     const pr = Math.round(p.r), pc = Math.round(p.c);
@@ -148,8 +155,12 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
     const label = (typeof p.nick === 'string' && p.nick) ? p.nick : ('P'+p.id);
     const nameStyle = `transform:translate(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r} - var(--tile) * 0.3))`;
     overlays.push(h('div', { class:'name p'+p.id, style: nameStyle }, label));
-  });
-  bombs.forEach(b=>{
+  }
+
+  // PERFORMANCE: Pre-allocate array size hint
+  const bombsLen = bombs.length;
+  for (let i = 0; i < bombsLen; i++) {
+    const b = bombs[i];
     overlays.push(h('div', {
       class:'bomb',
       style:`transform:translate(calc(var(--tile) * ${b.c}), calc(var(--tile) * ${b.r}));width:var(--tile);height:var(--tile)`
@@ -162,21 +173,26 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
         h('div', { class:'spark' })
       )
     ));
-  });
-  flames.forEach(f=>{
+  }
+
+  for (let i = 0; i < flamesLen; i++) {
+    const f = flames[i];
     overlays.push(h('div', {
       class:'flame',
       style:`transform:translate(calc(var(--tile) * ${f.c}), calc(var(--tile) * ${f.r}));width:var(--tile);height:var(--tile)`
     }));
-  });
-  powerups.forEach(u=>{
+  }
+
+  const powerupsLen = powerups.length;
+  for (let i = 0; i < powerupsLen; i++) {
+    const u = powerups[i];
     overlays.push(h('div', {
       class:'powerup kind-'+u.kind,
       style:`transform:translate(calc(var(--tile) * ${u.c}), calc(var(--tile) * ${u.r}));width:var(--tile);height:var(--tile)`
     },
       h('div', { class:'icon' })
     ));
-  });
+  }
 
   return h('div', { class:'grid', style }, gridChildren.concat(overlays));
 }

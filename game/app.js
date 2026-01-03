@@ -445,10 +445,19 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
   // Batch renders to once per animation frame
   let renderQueued = false;
+  let lastRenderTime = 0;
+  const FRAME_TIME = 1000 / 60; // 16.67ms for 60 FPS
   function scheduleRender(){
     if (renderQueued) return;
     renderQueued = true;
-    requestAnimationFrame(()=>{
+    requestAnimationFrame((now)=>{
+      // PERFORMANCE: Throttle to exactly 60 FPS
+      const elapsed = now - lastRenderTime;
+      if (elapsed < FRAME_TIME) {
+        renderQueued = false;
+        return;
+      }
+      lastRenderTime = now;
       renderQueued = false;
       render(App());
     });
