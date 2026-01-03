@@ -1,4 +1,35 @@
 // Utilities: RNG, grid generation, keyboard, FPS meter, and audio (ES module)
+
+// Performance measurement utility
+export function createPerformanceMonitor(){
+  const marks = new Map();
+
+  return {
+    start(label){
+      marks.set(label, performance.now());
+    },
+    end(label, warnThreshold = 5){
+      const start = marks.get(label);
+      if (!start) return 0;
+      const duration = performance.now() - start;
+      marks.delete(label);
+
+      if (duration > warnThreshold){
+        console.warn(`[PERF] ${label}: ${duration.toFixed(2)}ms (threshold: ${warnThreshold}ms)`);
+      }
+      return duration;
+    },
+    measure(label, fn){
+      const start = performance.now();
+      const result = fn();
+      const duration = performance.now() - start;
+      if (duration > 1){
+        console.warn(`[PERF] ${label}: ${duration.toFixed(2)}ms`);
+      }
+      return result;
+    }
+  };
+}
 export function rng(seed){
     let s = seed >>> 0;
     return function(){
@@ -18,6 +49,8 @@ export function createAudio(){
     let padNodes = null; // {o1,o2,padGain,lfo,lfoGain}
     // simple state for throttling repetitive sounds
     const state = { lastStepAt: 0 };
+    // Cache noise buffer to avoid regenerating on every explosion (was causing frame drops)
+    let cachedNoiseBuffer = null;
 
     function ensure(){
       if (!ctx){
@@ -50,10 +83,13 @@ export function createAudio(){
     }
 
     function noiseBuffer(){
+      // Cache the buffer to avoid expensive regeneration on every explosion
+      if (cachedNoiseBuffer) return cachedNoiseBuffer;
       const len = 0.2 * (ctx.sampleRate||44100);
       const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i=0;i<len;i++){ data[i] = (Math.random()*2-1) * (1 - i/len); }
+      cachedNoiseBuffer = buffer;
       return buffer;
     }
 
@@ -242,18 +278,35 @@ export function createKeyboard(target=window){
     };
 }
 
-  // Simple FPS meter
+  // Advanced FPS meter with frame drop detection
 export function createFPSMeter(){
     let last = performance.now();
     let frames = 0;
     let fps = 60;
+    let lastFrameTime = performance.now();
+    let frameDropCount = 0;
+    let maxFrameTime = 0;
+    const TARGET_FRAME_TIME = 16.67; // 60 FPS target
+
     return {
       tick(){
-        frames++;
         const now = performance.now();
+        const frameTime = now - lastFrameTime;
+        lastFrameTime = now;
+
+        // Track frame drops (frames that took longer than 16.67ms)
+        if (frameTime > TARGET_FRAME_TIME) {
+          frameDropCount++;
+          if (frameTime > maxFrameTime) maxFrameTime = frameTime;
+        }
+
+        frames++;
         if (now - last >= 1000){
           fps = Math.round((frames * 1000) / (now - last));
-          frames = 0; last = now;
+          frames = 0;
+          last = now;
+          frameDropCount = 0;
+          maxFrameTime = 0;
         }
       },
       get(){ return fps; }

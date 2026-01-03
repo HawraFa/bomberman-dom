@@ -68,14 +68,14 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
     radial-gradient(120% 90% at 80% 80%, rgba(14,23,50,0.0), rgba(14,23,50,0.55));
   box-shadow: 0 0 0 1px rgba(30,58,138,0.25) inset, 0 8px 28px rgba(0,0,0,0.45);
 }
-.cell{ width:var(--tile); height:var(--tile); display:flex; align-items:center; justify-content:center; position:relative; transform: translateZ(0); }
+.cell{ width:var(--tile); height:var(--tile); display:flex; align-items:center; justify-content:center; position:relative; }
 /* Starfield floor tiles */
 .floor{
   background:
     radial-gradient(60% 60% at 70% 30%, rgba(255,255,255,0.06) 0 2px, transparent 3px) 8px 10px/ calc(var(--tile)/2) calc(var(--tile)/2) repeat,
     radial-gradient(60% 60% at 20% 70%, rgba(255,255,255,0.05) 0 2px, transparent 3px) 2px 20px/ calc(var(--tile)/1.8) calc(var(--tile)/1.8) repeat,
     radial-gradient(120% 120% at 50% 50%, #0b0f17, #05070f 60%);
-  animation: stars-twinkle 3.6s ease-in-out infinite alternate;
+  /* DISABLED: animation: stars-twinkle 3.6s ease-in-out infinite alternate; */
 }
 /* Energy pylons as walls */
 .wall{
@@ -123,7 +123,7 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
   background-size: 100% 100%, 100% 300%;
   background-position: 0 0, 0 -200%;
   filter: blur(8px); opacity: .22; pointer-events:none;
-  animation: energy-flow 2.2s ease-in-out infinite alternate, energy-scan 3.6s linear infinite;
+  /* DISABLED for performance: animation: energy-flow 2.2s ease-in-out infinite alternate, energy-scan 3.6s linear infinite; */
 }
 /* Asteroid blocks with rocky texture */
 .block{
@@ -309,16 +309,15 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
     0 0 8px 2px rgba(var(--glow-rgb, 34,197,94), 0.25),
     0 0 18px 4px rgba(var(--glow-rgb, 34,197,94), 0.18);
 }
-/* Hurt feedback: flash and shake */
+/* Hurt feedback: simplified flash for performance */
 .player.hurt::after{
-  animation: idle-bounce 0.9s ease-in-out infinite alternate, hurt-flash 0.5s linear 0s 3;
-  box-shadow: 0 0 14px 6px rgba(239,68,68,0.45), 0 0 24px 10px rgba(239,68,68,0.25);
+  animation: idle-bounce 0.9s ease-in-out infinite alternate, hurt-flash 0.15s linear 0s 6;
+  box-shadow: 0 0 8px 3px rgba(239,68,68,0.45);
 }
 @keyframes hurt-flash{
-  0%, 100% { filter: saturate(1) brightness(1); transform: translateY(0); }
-  25% { filter: saturate(1.4) brightness(1.15); transform: translateY(-1px) translateX(-0.5px); }
-  50% { filter: saturate(0.8) brightness(0.9); transform: translateY(1px) translateX(0.5px); }
-  75% { filter: saturate(1.4) brightness(1.15); transform: translateY(-1px) translateX(0.5px); }
+  /* Simplified to opacity-only for performance - no transform conflicts with idle-bounce */
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.75; }
 }
 /* Distinct alien designs per player */
 /* P1: Classic Martian (base already fits) - slightly rounder head */
@@ -520,6 +519,7 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 }
 .bomb{
   position:absolute; z-index:9; width: var(--tile); height: var(--tile);
+  will-change: transform;
   /* Theming hooks */
   --bomb-base: #0b1220;            /* body base */
   --bomb-primary: #0ea5e9;         /* subtle tint/glow */
@@ -627,9 +627,17 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
   .bomb .wrap{ animation: none; }
   .bomb::before{ display:none; }
 }
-.flame{ position:absolute; inset:0; background: radial-gradient(#fde047, transparent 70%); animation: flicker .15s infinite alternate; z-index:8; }
+.flame{
+  position:absolute;
+  background: #fde047;
+  opacity: 0.85;
+  animation: flicker .15s infinite alternate;
+  z-index:8;
+  will-change: opacity, transform;
+  border-radius: 35%;
+}
 /* Power-up pickups */
-.powerup{ position:absolute; z-index:6; pointer-events:none; }
+.powerup{ position:absolute; z-index:6; pointer-events:none; will-change: transform; }
 .powerup .icon{
   position:absolute; inset:0; margin:auto; width: calc(var(--tile) * 0.56); height: calc(var(--tile) * 0.56);
   left: calc((var(--tile) - (var(--tile) * 0.56)) / 2);
@@ -806,15 +814,13 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 .life-toast-inner{
   position:relative; display:flex; align-items:center; gap:10px;
   padding:12px 16px; border-radius:12px;
-  background: rgba(2,6,23,0.75);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background: rgba(2,6,23,0.95);
   border:1px solid #ef4444;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.45), 0 0 0 2px rgba(239,68,68,0.25) inset;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.45), 0 0 0 2px rgba(239,68,68,0.25) inset;
   color:#fecaca; font-weight:700; letter-spacing: .3px;
   animation: life-toast-anim 1.4s ease-in-out forwards;
 }
-.life-icon{ width:18px; height:18px; border-radius:50%; background:#ef4444; box-shadow: 0 0 10px rgba(239,68,68,0.6); position:relative; flex:0 0 18px; }
+.life-icon{ width:18px; height:18px; border-radius:50%; background:#ef4444; box-shadow: 0 0 6px rgba(239,68,68,0.6); position:relative; flex:0 0 18px; }
 .life-icon::after{ content:"!"; position:absolute; inset:0; color:#fff; font-weight:900; font-size:14px; line-height:18px; text-align:center; text-shadow: 0 1px 1px rgba(0,0,0,0.6); }
 .life-text{ font-size:14px; color:#fee2e2; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
 @keyframes life-toast-anim{
@@ -832,22 +838,22 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
   position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:21; }
 .power-toast::before{ content:''; position:absolute; inset:0; pointer-events:none; }
 .power-toast-inner{ position:relative; display:flex; align-items:center; gap:10px; padding:12px 16px; border-radius:12px; animation: life-toast-anim 1.4s ease-in-out forwards; }
-.power-icon{ width:18px; height:18px; border-radius:50%; background:#10b981; box-shadow: 0 0 10px rgba(16,185,129,0.45); position:relative; flex:0 0 18px; }
+.power-icon{ width:18px; height:18px; border-radius:50%; background:#10b981; box-shadow: 0 0 6px rgba(16,185,129,0.45); position:relative; flex:0 0 18px; }
 .power-icon::after{ content:"+"; position:absolute; inset:0; color:#fff; font-weight:900; font-size:12px; line-height:18px; text-align:center; text-shadow: 0 1px 1px rgba(0,0,0,0.4); }
 .power-text{ font-size:14px; color:#e0feef; text-shadow: 0 1px 1px rgba(0,0,0,0.35); }
 
 /* Per-type accents */
-.power-toast-inner.type-bombs{ border-color:#0ea5e9; box-shadow: 0 8px 24px rgba(14,165,233,0.15), 0 0 0 2px rgba(14,165,233,0.08) inset; }
-.power-toast-inner.type-range{ border-color:#fde047; box-shadow: 0 8px 24px rgba(253,224,71,0.12), 0 0 0 2px rgba(253,224,71,0.06) inset; }
-.power-toast-inner.type-speed{ border-color:#34d399; box-shadow: 0 8px 24px rgba(52,211,153,0.12), 0 0 0 2px rgba(52,211,153,0.06) inset; }
+.power-toast-inner.type-bombs{ border-color:#0ea5e9; box-shadow: 0 4px 12px rgba(14,165,233,0.15), 0 0 0 2px rgba(14,165,233,0.08) inset; }
+.power-toast-inner.type-range{ border-color:#fde047; box-shadow: 0 4px 12px rgba(253,224,71,0.12), 0 0 0 2px rgba(253,224,71,0.06) inset; }
+.power-toast-inner.type-speed{ border-color:#34d399; box-shadow: 0 4px 12px rgba(52,211,153,0.12), 0 0 0 2px rgba(52,211,153,0.06) inset; }
 
 .power-text.type-bombs{ color:#0ea5e9; }
 .power-text.type-range{ color:#fde047; text-shadow: 0 1px 2px rgba(0,0,0,0.4); }
 .power-text.type-speed{ color:#34d399; }
 
-.power-icon.type-bombs{ background:#0ea5e9; box-shadow:0 0 10px rgba(14,165,233,0.35); }
-.power-icon.type-range{ background:#fde047; box-shadow:0 0 10px rgba(253,224,71,0.35); color:#111; }
-.power-icon.type-speed{ background:#34d399; box-shadow:0 0 10px rgba(52,211,153,0.35); }
+.power-icon.type-bombs{ background:#0ea5e9; box-shadow:0 0 6px rgba(14,165,233,0.35); }
+.power-icon.type-range{ background:#fde047; box-shadow:0 0 6px rgba(253,224,71,0.35); color:#111; }
+.power-icon.type-speed{ background:#34d399; box-shadow:0 0 6px rgba(52,211,153,0.35); }
 
 /* Responsive board scaling to fit various screen sizes */
 /* Tile adapts so grid + HUD fit within the card without overflow */

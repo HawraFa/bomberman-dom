@@ -11,6 +11,7 @@ export function createElement(tag, props = {}, children = [], events = {}) {
 
 export function render(vnode, container) {
   if (!container) return;
+  const t0 = performance.now();
 
   const prev = container[PREV_VNODE];
   if (!prev) {
@@ -20,6 +21,9 @@ export function render(vnode, container) {
     patch(container, prev, vnode, 0);
   }
   container[PREV_VNODE] = vnode;
+
+  const t1 = performance.now();
+  if (t1 - t0 > 5) console.log(`[DOM RENDER] ${(t1-t0).toFixed(2)}ms`);
 }
 
 function createDOMElement(vnode) {

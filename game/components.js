@@ -100,21 +100,29 @@ export function HUD({lives, score, time, fps, powers, paused, onPauseToggle, onR
 }
 
 export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
+  const t0 = performance.now();
   const style = { '--rows': rows, '--cols': cols };
   const gridChildren = getStaticCellNodes(rows, cols, cells);
   // overlay players, bombs, flames as absolutely positioned
   const overlays = [];
+  // Optimize flame collision check - create Set for O(1) lookups instead of O(n) for each player
+  const flameSet = new Set();
+  for (let i = 0; i < flames.length; i++) {
+    flameSet.add(`${flames[i].r},${flames[i].c}`);
+  }
+  const t1 = performance.now();
+  if (t1 - t0 > 1) console.log(`[GRID SETUP] ${(t1-t0).toFixed(2)}ms`);
   players.filter(p=>!p.dead).forEach(p=>{
     // Player body
     const moving = !(Number.isInteger(p.r) && Number.isInteger(p.c));
     const pr = Math.round(p.r), pc = Math.round(p.c);
-    const onFlame = flames.some(f => f.r === pr && f.c === pc);
+    const onFlame = flameSet.has(`${pr},${pc}`);
     const dirCls = p.dir ? (' dir-'+p.dir) : '';
     const species = ['species-crystal','species-jelly','species-cyber','species-ancient'][((p.id-1)%4+4)%4];
     const cls = 'player '+species+' p'+p.id + dirCls + (moving ? ' moving' : '') + (onFlame ? ' hurt' : '');
-    overlays.push(h('div', { class: cls, style: {
-      transform: `translate(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r}))`
-    }},
+    // Use string for style to enable efficient comparison in virtual DOM
+    const playerStyle = `transform:translate(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r}))`;
+    overlays.push(h('div', { class: cls, style: playerStyle },
       // bioluminescent aura
       h('div', { class:'aura' }),
       // legs overlay for walking animation
@@ -124,12 +132,14 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
     ));
     // Player name label
     const label = (typeof p.nick === 'string' && p.nick) ? p.nick : ('P'+p.id);
-    overlays.push(h('div', { class:'name p'+p.id, style: {
-      transform: `translate(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r} - var(--tile) * 0.3))`
-    } }, label));
+    const nameStyle = `transform:translate(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r} - var(--tile) * 0.3))`;
+    overlays.push(h('div', { class:'name p'+p.id, style: nameStyle }, label));
   });
   bombs.forEach(b=>{
-    overlays.push(h('div', { class:'bomb', style:{ left:`calc(var(--tile) * ${b.c})`, top:`calc(var(--tile) * ${b.r})`, width:'var(--tile)', height:'var(--tile)' } },
+    overlays.push(h('div', {
+      class:'bomb',
+      style:`transform:translate(calc(var(--tile) * ${b.c}), calc(var(--tile) * ${b.r}));width:var(--tile);height:var(--tile)`
+    },
       h('div', { class:'wrap' },
         h('div', { class:'body' }),
         h('div', { class:'cap' }),
@@ -140,13 +150,21 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
     ));
   });
   flames.forEach(f=>{
-    overlays.push(h('div', { class:'flame', style:{ left:`calc(var(--tile) * ${f.c})`, top:`calc(var(--tile) * ${f.r})`, width:'var(--tile)', height:'var(--tile)' } }));
+    overlays.push(h('div', {
+      class:'flame',
+      style:`transform:translate(calc(var(--tile) * ${f.c}), calc(var(--tile) * ${f.r}));width:var(--tile);height:var(--tile)`
+    }));
   });
   powerups.forEach(u=>{
-    overlays.push(h('div', { class:'powerup kind-'+u.kind, style:{ left:`calc(var(--tile) * ${u.c})`, top:`calc(var(--tile) * ${u.r})`, width:'var(--tile)', height:'var(--tile)' } },
+    overlays.push(h('div', {
+      class:'powerup kind-'+u.kind,
+      style:`transform:translate(calc(var(--tile) * ${u.c}), calc(var(--tile) * ${u.r}));width:var(--tile);height:var(--tile)`
+    },
       h('div', { class:'icon' })
     ));
   });
+  const t2 = performance.now();
+  if (t2 - t0 > 2) console.log(`[GRID TOTAL] ${(t2-t0).toFixed(2)}ms (${players.length}p, ${bombs.length}b, ${flames.length}f, ${powerups.length}pu)`);
 
   return h('div', { class:'grid', style }, gridChildren.concat(overlays));
 }

@@ -113,30 +113,34 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
       } else if (msg.type==='snapshot'){
         const st = store.getState();
         const prev = st.lastSnapshot || msg.state;
-        // Audio cues derived from snapshot diffs
+        // Audio cues derived from snapshot diffs - defer to avoid blocking main thread
         if (audio.isEnabled()){
           const prevPlayers = prev.players || [];
           const nextPlayers = msg.state.players || [];
-          if (nextPlayers.some(p=>p.dir)) audio.step();
+          if (nextPlayers.some(p=>p.dir)) setTimeout(() => audio.step(), 0);
           const prevBombs = Array.isArray(prev.bombs)?prev.bombs.length:0;
           const nextBombs = Array.isArray(msg.state.bombs)?msg.state.bombs.length:0;
-          if (nextBombs > prevBombs) audio.bombPlace();
+          if (nextBombs > prevBombs) setTimeout(() => audio.bombPlace(), 0);
           const prevFl = Array.isArray(prev.flames)?prev.flames.length:0;
           const nextFl = Array.isArray(msg.state.flames)?msg.state.flames.length:0;
-          if (prevFl===0 && nextFl>0) audio.explosion();
+          if (prevFl===0 && nextFl>0) setTimeout(() => audio.explosion(), 0);
           const prevLives = prev.you && typeof prev.you.lives==='number' ? prev.you.lives : null;
           const nextLives = msg.state.you && typeof msg.state.you.lives==='number' ? msg.state.you.lives : null;
           if (prevLives!=null && nextLives!=null && nextLives < prevLives){
-            audio.loseLife();
+            setTimeout(() => audio.loseLife(), 0);
             if (st.ui.lifeToastGuard !== msg.state.time){
               const toast = { msg: 'Life Lost!', lives: nextLives, at: Date.now() };
-              store.setState({ ui: { ...st.ui, lifeToast: toast, lifeToastGuard: msg.state.time } });
-              setTimeout(()=>{
-                const s2 = store.getState();
-                if (s2.ui && s2.ui.lifeToast === toast){
-                  store.setState({ ui: { ...s2.ui, lifeToast: null } });
-                }
-              }, 1400);
+              // Defer toast UI update to next frame to avoid competing with game state rendering
+              requestAnimationFrame(() => {
+                const s = store.getState();
+                store.setState({ ui: { ...s.ui, lifeToast: toast, lifeToastGuard: msg.state.time } });
+                setTimeout(()=>{
+                  const s2 = store.getState();
+                  if (s2.ui && s2.ui.lifeToast === toast){
+                    store.setState({ ui: { ...s2.ui, lifeToast: null } });
+                  }
+                }, 1400);
+              });
             }
           }
 
@@ -151,15 +155,19 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
               if ((nextYouP.range||0) > (prevYouP.range||0)) { msgs.push('More flame!'); types.push('range'); }
               if ((nextYouP.speed||0) > (prevYouP.speed||0)) { msgs.push('More speed!'); types.push('speed'); }
               if (msgs.length){
-                if (audio.isEnabled && audio.isEnabled()) audio.step();
+                if (audio.isEnabled && audio.isEnabled()) setTimeout(() => audio.step(), 0);
                 const toast = { msgs, at: Date.now(), type: (types.length===1?types[0]:'multi') };
-                store.setState({ ui: { ...st.ui, powerToast: toast, powerToastGuard: msg.state.time } });
-                setTimeout(()=>{
-                  const s2 = store.getState();
-                  if (s2.ui && s2.ui.powerToast === toast){
-                    store.setState({ ui: { ...s2.ui, powerToast: null } });
-                  }
-                }, 1400);
+                // Defer toast UI update to next frame to avoid competing with game state rendering
+                requestAnimationFrame(() => {
+                  const s = store.getState();
+                  store.setState({ ui: { ...s.ui, powerToast: toast, powerToastGuard: msg.state.time } });
+                  setTimeout(()=>{
+                    const s2 = store.getState();
+                    if (s2.ui && s2.ui.powerToast === toast){
+                      store.setState({ ui: { ...s2.ui, powerToast: null } });
+                    }
+                  }, 1400);
+                });
               }
             }
           } catch(e){}
@@ -367,7 +375,10 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
   function scheduleRender(){
     if (renderQueued) return;
     renderQueued = true;
-    requestAnimationFrame(()=>{ renderQueued = false; render(App()); });
+    requestAnimationFrame(()=>{
+      renderQueued = false;
+      render(App());
+    });
   }
   store.subscribe(scheduleRender);
   router.onChange(scheduleRender);
