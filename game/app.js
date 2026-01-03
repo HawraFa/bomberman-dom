@@ -115,21 +115,37 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
         if (location.hash !== '#/game') return;
         const st = store.getState();
         const prev = st.lastSnapshot || msg.state;
-        // Audio cues derived from snapshot diffs - defer to avoid blocking main thread
+        // Audio cues derived from snapshot diffs - PERFORMANCE: Throttled audio to maintain 60 FPS
         if (audio.isEnabled()){
+          const now = performance.now();
+          // Throttle audio to max once per 100ms
+          if (!st._lastAudioTime) st._lastAudioTime = {};
+
           const prevPlayers = prev.players || [];
           const nextPlayers = msg.state.players || [];
-          if (nextPlayers.some(p=>p.dir)) setTimeout(() => audio.step(), 0);
+          if (nextPlayers.some(p=>p.dir) && (!st._lastAudioTime.step || now - st._lastAudioTime.step > 200)) {
+            st._lastAudioTime.step = now;
+            requestAnimationFrame(() => audio.step());
+          }
+
           const prevBombs = Array.isArray(prev.bombs)?prev.bombs.length:0;
           const nextBombs = Array.isArray(msg.state.bombs)?msg.state.bombs.length:0;
-          if (nextBombs > prevBombs) setTimeout(() => audio.bombPlace(), 0);
+          if (nextBombs > prevBombs && (!st._lastAudioTime.bomb || now - st._lastAudioTime.bomb > 150)) {
+            st._lastAudioTime.bomb = now;
+            requestAnimationFrame(() => audio.bombPlace());
+          }
+
           const prevFl = Array.isArray(prev.flames)?prev.flames.length:0;
           const nextFl = Array.isArray(msg.state.flames)?msg.state.flames.length:0;
-          if (prevFl===0 && nextFl>0) setTimeout(() => audio.explosion(), 0);
+          if (prevFl===0 && nextFl>0 && (!st._lastAudioTime.explosion || now - st._lastAudioTime.explosion > 100)) {
+            st._lastAudioTime.explosion = now;
+            requestAnimationFrame(() => audio.explosion());
+          }
+
           const prevLives = prev.you && typeof prev.you.lives==='number' ? prev.you.lives : null;
           const nextLives = msg.state.you && typeof msg.state.you.lives==='number' ? msg.state.you.lives : null;
           if (prevLives!=null && nextLives!=null && nextLives < prevLives){
-            setTimeout(() => audio.loseLife(), 0);
+            requestAnimationFrame(() => audio.loseLife());
             if (st.ui.lifeToastGuard !== msg.state.time){
               const toast = { msg: 'Life Lost!', lives: nextLives, at: Date.now() };
               // Defer toast UI update to next frame to avoid competing with game state rendering
@@ -157,7 +173,13 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
               if ((nextYouP.range||0) > (prevYouP.range||0)) { msgs.push('More flame!'); types.push('range'); }
               if ((nextYouP.speed||0) > (prevYouP.speed||0)) { msgs.push('More speed!'); types.push('speed'); }
               if (msgs.length){
-                if (audio.isEnabled && audio.isEnabled()) setTimeout(() => audio.step(), 0);
+                // Play pickup sound (throttled)
+                const now = performance.now();
+                if (!st._lastAudioTime) st._lastAudioTime = {};
+                if (!st._lastAudioTime.pickup || now - st._lastAudioTime.pickup > 150) {
+                  st._lastAudioTime.pickup = now;
+                  requestAnimationFrame(() => audio.step());
+                }
                 const toast = { msgs, at: Date.now(), type: (types.length===1?types[0]:'multi') };
                 // Defer toast UI update to next frame to avoid competing with game state rendering
                 requestAnimationFrame(() => {
@@ -297,7 +319,7 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     return h('section', { class:'card col' },
       h('h2', {}, 'Bomberman DOM'),
       h('p', { class:'small' }, 'Enter a nickname to join the lobby.'),
-      TextInput({label:'Nickname', value:nick, onInput:(v)=>nick=v, onKeyDown:(e)=>{ if(e.key==='Enter'){ e.preventDefault(); join(); } }, placeholder:'Your nickname'}),
+      TextInput({label:'Nickname', value:nick, onInput:(v)=>nick=v, onKeyDown:(e)=>{ if(e.key==='Enter'){ e.preventDefault(); join(); } }, placeholder:'Your nickname', maxlength:20}),
       Button({label:'Join Lobby', onclick:join})
     );
   }
@@ -307,9 +329,11 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     const { count, max, status, countdown, players=[], yourId } = st.lobby;
     function onSend(text){ send(st.ws, { type:'chat', text }); }
 
+    // FIX: Use players.length as fallback if count is 0
+    const actualCount = count > 0 ? count : players.length;
     const statusLabel = (status === 'gating') ? 'waiting' : status;
     let lobbyTimerLine = null;
-    if (count < 2){
+    if (actualCount < 2){
       lobbyTimerLine = h('div', { class:'small' }, 'Waiting room: need at least 2 players to start.');
     } else if (status === 'gating'){
       lobbyTimerLine = h('div', { class:'timer' }, `Waiting: ${Math.max(0, countdown||0)}s`);
@@ -319,16 +343,22 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
     return h('div', { class:'card col' },
       h('h3', {}, 'Lobby'),
-      h('div', { class:'counter' }, `Players: ${count}/${max}`),
+      h('div', { class:'counter' }, `Players: ${actualCount}/${max}`),
       h('div', {}, `Status: ${statusLabel}`),
       lobbyTimerLine,
       h('div', { class:'col' },
         h('div', { class:'small' }, 'Players in lobby:'),
-        ...players.map(p=> {
-          const isMe = yourId && p.id === yourId;
-          const label = `${p.nick}${isMe ? ' (me)' : ''}`;
-          return h('div', {}, label);
-        })
+        ...(function(){
+          // PERFORMANCE: Use for loop instead of map
+          const playerNodes = [];
+          for (let i = 0; i < players.length; i++) {
+            const p = players[i];
+            const isMe = yourId && p.id === yourId;
+            const label = `${p.nick}${isMe ? ' (me)' : ''}`;
+            playerNodes.push(h('div', {}, label));
+          }
+          return playerNodes;
+        })()
       ),
       Chat({ log: st.chat, onSend, yourId }),
       Button({label:'Leave', onclick:()=>{ 
@@ -445,19 +475,10 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
   // Batch renders to once per animation frame
   let renderQueued = false;
-  let lastRenderTime = 0;
-  const FRAME_TIME = 1000 / 60; // 16.67ms for 60 FPS
   function scheduleRender(){
     if (renderQueued) return;
     renderQueued = true;
-    requestAnimationFrame((now)=>{
-      // PERFORMANCE: Throttle to exactly 60 FPS
-      const elapsed = now - lastRenderTime;
-      if (elapsed < FRAME_TIME) {
-        renderQueued = false;
-        return;
-      }
-      lastRenderTime = now;
+    requestAnimationFrame(()=>{
       renderQueued = false;
       render(App());
     });

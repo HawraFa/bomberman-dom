@@ -40,7 +40,7 @@ function getStaticCellNodes(rows, cols, cells){
   return cachedCellsVNodes;
 }
 
-export function TextInput({label, value, onInput, onKeyDown, placeholder, id, name}){
+export function TextInput({label, value, onInput, onKeyDown, placeholder, id, name, maxlength}){
   const generatedId = id || (label ? `field-${label.toLowerCase().replace(/[^a-z0-9]+/g,'-')}` : undefined);
   const inputProps = {
     id: generatedId,
@@ -50,6 +50,9 @@ export function TextInput({label, value, onInput, onKeyDown, placeholder, id, na
     oninput: (e)=>onInput && onInput(e.target.value),
     onkeydown: (e)=>onKeyDown && onKeyDown(e)
   };
+  if (maxlength) {
+    inputProps.maxlength = maxlength;
+  }
   return h('div', { class:"col" },
     label ? h('label', { for: generatedId }, label) : null,
     h('input', inputProps)
@@ -61,24 +64,30 @@ export function Button({label, onclick, kind='primary', disabled=false}){
 }
 
 export function Chat({log, onSend, yourId}){
+  // PERFORMANCE: Use for loop instead of map to reduce GC pressure
+  const messages = [];
+  const logLen = log.length;
+  for (let i = 0; i < logLen; i++) {
+    const m = log[i];
+    const isMe = yourId != null && m.id != null && m.id === yourId;
+    const name = isMe ? `${m.nick} (me)` : m.nick;
+    const rowCls = 'msg' + (isMe ? ' me' : '');
+    messages.push(h('div', { class: rowCls },
+      h('div', { class:'msg-content' },
+        h('span', { class:'small' }, `[${m.ts}] `),
+        h('b', {}, name+': '),
+        h('span', {}, m.text)
+      )
+    ));
+  }
   return h('div', { class:'col chat', style:{width:'100%'} },
-    h('div', { class:'chat-log', id:'chat-log' },
-      log.map(m => {
-        const isMe = yourId != null && m.id != null && m.id === yourId;
-        const name = isMe ? `${m.nick} (me)` : m.nick;
-        const rowCls = 'msg' + (isMe ? ' me' : '');
-        return h('div', { class: rowCls },
-          h('span', { class:'small' }, `[${m.ts}] `),
-          h('b', {}, name+': '),
-          m.text
-        );
-      })
-    ),
+    h('div', { class:'chat-log', id:'chat-log' }, messages),
     h('div', { class:'chat-input' },
       h('input', {
         id:'chat-message',
         name:'chat-message',
         placeholder:'Type a message...',
+        maxlength:200,
         onkeydown:(e)=>{
           if(e.key==='Enter' && e.target.value.trim()){
             onSend(e.target.value);
