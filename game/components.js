@@ -61,7 +61,6 @@ export function Button({label, onclick, kind='primary', disabled=false}){
 }
 
 export function Chat({log, onSend, yourId}){
-  let msg = '';
   return h('div', { class:'col chat', style:{width:'100%'} },
     h('div', { class:'chat-log', id:'chat-log' },
       log.map(m => {
@@ -76,8 +75,27 @@ export function Chat({log, onSend, yourId}){
       })
     ),
     h('div', { class:'chat-input' },
-      h('input', { id:'chat-message', name:'chat-message', placeholder:'Type a message...', oninput:(e)=>msg=e.target.value, onkeydown:(e)=>{ if(e.key==='Enter' && msg.trim()){ onSend(msg); msg=''; e.target.value=''; } } }),
-      h('button', { class:'primary', onclick:()=>{ if(msg.trim()){ onSend(msg); msg=''; const inp=document.activeElement; if(inp && inp.tagName==='INPUT') inp.value=''; } } }, 'Send')
+      h('input', {
+        id:'chat-message',
+        name:'chat-message',
+        placeholder:'Type a message...',
+        onkeydown:(e)=>{
+          if(e.key==='Enter' && e.target.value.trim()){
+            onSend(e.target.value);
+            e.target.value='';
+          }
+        }
+      }),
+      h('button', {
+        class:'primary',
+        onclick:()=>{
+          const inp = document.getElementById('chat-message');
+          if(inp && inp.value.trim()){
+            onSend(inp.value);
+            inp.value='';
+          }
+        }
+      }, 'Send')
     )
   );
 }
