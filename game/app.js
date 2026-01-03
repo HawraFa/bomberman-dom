@@ -12,9 +12,9 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
   // Initialize on first user gesture to satisfy autoplay policies
   (function initAudioOnGesture(){
     let armed = true;
-    function arm(){ if(!armed) return; armed=false; audio.init(); window.removeEventListener('pointerdown', arm); window.removeEventListener('keydown', arm); }
-    window.addEventListener('pointerdown', arm, { once:false });
-    window.addEventListener('keydown', arm, { once:false });
+    function arm(){ if(!armed) return; armed=false; audio.init(); }
+    window.addEventListener('pointerdown', arm, { once:true });
+    window.addEventListener('keydown', arm, { once:true });
   })();
 
   // Router
@@ -89,13 +89,13 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
       } else if (msg.type==='chat_init'){
         const log = Array.isArray(msg.log) ? msg.log.slice(-200) : [];
         store.setState({ chat: log });
-        setTimeout(()=>{ const el=document.getElementById('chat-log'); if(el) el.scrollTop=el.scrollHeight; },0);
+        requestAnimationFrame(()=>{ const el=document.getElementById('chat-log'); if(el) el.scrollTop=el.scrollHeight; });
       } else if (msg.type==='chat'){
         const entry = { id: msg.id || null, nick: msg.nick, text: msg.text, ts: msg.ts };
         const chat = store.getState().chat.slice(-199).concat(entry);
         store.setState({ chat });
         // auto-scroll
-        setTimeout(()=>{ const el=document.getElementById('chat-log'); if(el) el.scrollTop=el.scrollHeight; },0);
+        requestAnimationFrame(()=>{ const el=document.getElementById('chat-log'); if(el) el.scrollTop=el.scrollHeight; });
       } else if (msg.type==='start'){
         // Clear any lingering game-over UI from previous game
         const st = store.getState();
@@ -111,6 +111,8 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
         }
         router.navigate('/game');
       } else if (msg.type==='snapshot'){
+        // PERFORMANCE: Only process snapshots when actually in game route
+        if (location.hash !== '#/game') return;
         const st = store.getState();
         const prev = st.lastSnapshot || msg.state;
         // Audio cues derived from snapshot diffs - defer to avoid blocking main thread
@@ -364,6 +366,9 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
       const s = store.getState();
       send(s.ws, { type: 'leave' });
 
+      // Stop audio/music
+      if (audio.isEnabled()) audio.musicStop();
+
       // Clear game state
       store.setState({
         ui: { ...(s.ui||{}), gameOver: null },
@@ -381,6 +386,9 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
       // Send leave message to server to remove player from game
       send(s.ws, { type: 'leave' });
+
+      // Stop audio/music
+      if (audio.isEnabled()) audio.musicStop();
 
       // Clear any game-over UI and reset client-side game snapshot so overlay cannot persist
       store.setState({
@@ -445,9 +453,11 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
       render(App());
     });
   }
-  store.subscribe(scheduleRender);
-  router.onChange(scheduleRender);
-  window.addEventListener('load', scheduleRender);
+  // Store unsubscribe functions for cleanup
+  const unsubStore = store.subscribe(scheduleRender);
+  const unsubRouter = router.onChange(scheduleRender);
+  const loadHandler = () => scheduleRender();
+  window.addEventListener('load', loadHandler);
   // Render immediately so first meaningful content appears without waiting for window load
   scheduleRender();
 

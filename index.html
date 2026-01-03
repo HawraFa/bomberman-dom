@@ -44,6 +44,35 @@
               maxDistance: 18.0,
               spacing: 16.0
             });
+            // PERFORMANCE: Pause background during gameplay for stable 60 FPS
+            window.__pauseVantaOnGameplay__ = function() {
+              const hash = location.hash;
+              const isGameRoute = hash === '#/game';
+              if (isGameRoute && window.__vanta__ && !window.__vanta__._paused) {
+                window.__vanta__._paused = true;
+                // Pause Three.js rendering completely
+                if (window.__vanta__.renderer) {
+                  window.__vanta__.renderer.setAnimationLoop(null);
+                }
+              } else if (!isGameRoute && window.__vanta__ && window.__vanta__._paused) {
+                window.__vanta__._paused = false;
+                // Resume by calling the internal animation function if it exists
+                if (window.__vanta__.onUpdate && window.__vanta__.renderer) {
+                  const animate = () => {
+                    if (!window.__vanta__ || window.__vanta__._paused === true) return;
+                    window.__vanta__.onUpdate();
+                    window.__vanta__.renderer.render(window.__vanta__.scene, window.__vanta__.camera);
+                  };
+                  window.__vanta__.renderer.setAnimationLoop(animate);
+                } else if (window.__vanta__.restart) {
+                  // Fallback: restart the effect
+                  window.__vanta__.restart();
+                }
+              }
+            };
+            // Monitor route changes to pause/resume
+            window.addEventListener('hashchange', window.__pauseVantaOnGameplay__);
+            window.__pauseVantaOnGameplay__(); // Check on init
           }
         } catch (e) { /* no-op if CDN blocked */ }
       };
@@ -54,7 +83,10 @@
       }
       // Clean up on navigation/hot-reload (if any)
       window.addEventListener('beforeunload', () => {
-        try { window.__vanta__ && window.__vanta__.destroy && window.__vanta__.destroy(); } catch(_){}
+        try {
+          window.removeEventListener('hashchange', window.__pauseVantaOnGameplay__);
+          window.__vanta__ && window.__vanta__.destroy && window.__vanta__.destroy();
+        } catch(_){}
       });
     })();
   </script>

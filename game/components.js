@@ -117,7 +117,6 @@ export function HUD({lives, score, time, fps, powers, onLeave}){
 }
 
 export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
-  const t0 = performance.now();
   const style = { '--rows': rows, '--cols': cols };
   const gridChildren = getStaticCellNodes(rows, cols, cells);
   // overlay players, bombs, flames as absolutely positioned
@@ -127,8 +126,6 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
   for (let i = 0; i < flames.length; i++) {
     flameSet.add(`${flames[i].r},${flames[i].c}`);
   }
-  const t1 = performance.now();
-  if (t1 - t0 > 1) console.log(`[GRID SETUP] ${(t1-t0).toFixed(2)}ms`);
   players.filter(p=>!p.dead).forEach(p=>{
     // Player body
     const moving = !(Number.isInteger(p.r) && Number.isInteger(p.c));
@@ -180,8 +177,6 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
       h('div', { class:'icon' })
     ));
   });
-  const t2 = performance.now();
-  if (t2 - t0 > 2) console.log(`[GRID TOTAL] ${(t2-t0).toFixed(2)}ms (${players.length}p, ${bombs.length}b, ${flames.length}f, ${powerups.length}pu)`);
 
   return h('div', { class:'grid', style }, gridChildren.concat(overlays));
 }
