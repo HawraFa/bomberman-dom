@@ -117,7 +117,10 @@ function startCountdownPhase(t){
 }
 
 function computeAliveSessions(){
-  const aliveSessions = [...state.sessions.values()].filter(x=>x.alive);
+  // Exclude players who are still in the game (even if game is over)
+  // They should only be counted in lobby after they send "leave" message
+  const inGameIds = state.game ? new Set(state.game.players.map(p => p.id)) : new Set();
+  const aliveSessions = [...state.sessions.values()].filter(x => x.alive && !inGameIds.has(x.id));
   const aliveCount = aliveSessions.length;
   const readyCount = aliveSessions.filter(x=>x.ready).length;
   return { aliveSessions, aliveCount, readyCount };
