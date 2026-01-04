@@ -17,14 +17,6 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     window.addEventListener('keydown', arm, { once:true });
   })();
 
-  // Router
-  const router = createRouter({
-    '/': 'home',
-    '/lobby': 'lobby',
-    '/game': 'game',
-    '*': 'home'
-  });
-
   // Store
   const store = createStore({
     nick: (function(){ try{ return localStorage.getItem('nick') || ''; }catch{ return ''; } })(),
@@ -536,12 +528,18 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     );
   }
 
+  // Router - created AFTER component definitions so it can reference them
+  const router = createRouter({
+    '/': Home,
+    '/lobby': Lobby,
+    '/game': Game,
+    '*': Home
+  });
+
   function App(){
     const route = router.current();
-    // Always render Lobby route; it will update as lobby messages arrive
-    if (route==='/lobby') return Lobby();
-    if (route==='/game') return Game();
-    return Home();
+    const Component = router.match(route);
+    return Component();
   }
 
   // Batch renders to once per animation frame

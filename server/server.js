@@ -7,6 +7,7 @@ const connectLivereload = require('connect-livereload');
 const { PORT, LR_PORT, ENABLE_LR, CONFIG } = require('./config');
 const { startHttpServer } = require('./httpStart');
 const { startLiveReload } = require('./liveReload');
+const { transformPlayerToGhost, handleGhostFlameDamage, handleGhostRevival } = require('./ghostLogic');
 
 const app = express();
 const server = http.createServer(app);
@@ -452,58 +453,14 @@ function tickGame(dt){
       p.invUntil = currentTime + 1000;
       if (p.lives <= 0){
         // Turn into ghost instead of dying
-        p.dead = false;
-        p.ghost = true;
-        p.lives = 0;
-        // Give ghost 600ms immunity so flames (which last 500ms) can expire
-        p.invUntil = currentTime + 600;
-        // Lazy-create Set only when we actually have a new ghost
         if (!newGhostsThisTick) newGhostsThisTick = new Set();
-        newGhostsThisTick.add(p.id);
+        transformPlayerToGhost(p, currentTime, newGhostsThisTick);
       }
     }
   }
 
   // Ghost flame damage - ghosts DIE PERMANENTLY when hit by flames
-  // PERFORMANCE: Use for-loop and Set lookup
-  for (let i = 0; i < playersCount; i++) {
-    const p = g.players[i];
-    if (!p.ghost || p.dead) continue; // Only check living ghosts
-    if (newGhostsThisTick && newGhostsThisTick.has(p.id)) continue; // Skip newly created ghosts
-    if (currentTime < p.invUntil) continue; // Skip if still immune
-
-    const playerRow = Math.floor(p.r);
-    const playerCol = Math.floor(p.c);
-    const onFlame = flamePositions.has(`${playerRow},${playerCol}`);
-
-    if (onFlame){
-      // Ghost dies PERMANENTLY - no revival possible
-      p.dead = true;
-      p.ghost = false;
-      p.lives = 0;
-
-      // PERFORMANCE: Find player's WebSocket directly without creating arrays
-      // Build a reverse map from player id to sid (cached in session)
-      let playerSid = null;
-      for (const [sid, session] of state.sessions.entries()) {
-        if (session.id === p.id) {
-          playerSid = sid;
-          break;
-        }
-      }
-
-      // Send "you lost" message directly to this player's WebSocket
-      if (playerSid) {
-        for (const ws of wss.clients) {
-          const sid = state.wsToSid.get(ws);
-          if (sid === playerSid && ws.readyState === 1) {
-            send(ws, { type: 'game_over', winner: null, youLost: true });
-            break; // Found the player, no need to check other clients
-          }
-        }
-      }
-    }
-  }
+  handleGhostFlameDamage(g, flamePositions, newGhostsThisTick, currentTime, state, wss, send);
 
   // Clear expired flames AFTER all damage checks
   // PERFORMANCE: Manual filtering instead of .filter()
@@ -518,52 +475,7 @@ function tickGame(dt){
   endGameIfNeeded();
 
   // Ghost collision: ghosts can revive by touching alive players
-  // PERFORMANCE: Optimized to avoid nested loops and array allocations
-  const playersLen = g.players.length;
-  for (let i = 0; i < playersLen; i++) {
-    const ghost = g.players[i];
-    // Skip if not a living ghost
-    if (ghost.dead || !ghost.ghost) continue;
-
-    const ghostRow = Math.floor(ghost.r);
-    const ghostCol = Math.floor(ghost.c);
-
-    // Check collision with all alive non-ghost players
-    for (let j = 0; j < playersLen; j++) {
-      if (i === j) continue; // Skip self
-      const alive = g.players[j];
-      // Skip if not a living non-ghost player
-      if (alive.dead || alive.ghost) continue;
-
-      const aliveRow = Math.floor(alive.r);
-      const aliveCol = Math.floor(alive.c);
-
-      // Check if ghost and alive player are on the same grid cell
-      if (ghostRow === aliveRow && ghostCol === aliveCol){
-        // Only process collision if alive player can lose a life (not invincible)
-        if (currentTime >= alive.invUntil) {
-          // Revive the ghost
-          ghost.ghost = false;
-          ghost.dead = false;
-          ghost.lives = 1;
-          ghost.invUntil = currentTime + 2000; // 2s invincibility after revival
-
-          // The alive player loses 1 life for touching the ghost
-          alive.lives -= 1;
-          alive.invUntil = currentTime + 1000; // 1s invincibility
-          if (alive.lives <= 0){
-            // Turn into ghost instead of dying
-            alive.dead = false;
-            alive.ghost = true;
-            alive.lives = 0;
-            // Give the new ghost immunity so they don't die immediately from flames
-            alive.invUntil = currentTime + 600;
-          }
-          break; // Ghost already revived, stop checking other players
-        }
-      }
-    }
-  }
+  handleGhostRevival(g, currentTime);
 
   if (!g.lastSnapshotAt || (currentTime - g.lastSnapshotAt) >= Math.round(1000/CONFIG.snapshotRate)){
     broadcastSnapshot();
