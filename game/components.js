@@ -214,7 +214,11 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
     overlays.push(h('div', {
       class:'flame',
       style:`transform:translate(calc(var(--tile) * ${f.c}), calc(var(--tile) * ${f.r}));width:var(--tile);height:var(--tile)`
-    }));
+    },
+      h('div', { class:'flame-glow' }),
+      h('div', { class:'flame-core' }),
+      h('div', { class:'flame-sparks' })
+    ));
   }
 
   const powerupsLen = powerups.length;
