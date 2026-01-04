@@ -257,6 +257,7 @@ function startGame(){
         lives: 3,
         powers: { bombs:1, range:1, speed:0 },
         dead:false,
+        ghost:false,
         invUntil:0
       };
     });
@@ -271,7 +272,11 @@ function endGameIfNeeded(){
   if (!state.game) return;
   const g = state.game;
   const alive = g.players.filter(p=>!p.dead);
-  if (alive.length <= 1){
+  const aliveNonGhosts = alive.filter(p=>!p.ghost);
+
+  // Game ends when: only 1 or 0 non-ghost players remain
+  // (Ghosts can still be in the game, but they need living players to revive)
+  if (aliveNonGhosts.length <= 1){
     if (g.over) return; // already handled
     // Mark as over to stop further ticks
     g.over = true;
@@ -287,8 +292,8 @@ function endGameIfNeeded(){
         send(ws, { type:'snapshot', state: { ...snapshot, you } });
       });
     }
-    // Announce game over with winner (if any)
-    const winner = alive[0] ? { id: alive[0].id, nick: alive[0].nick } : null;
+    // Announce game over with winner (if any) - only non-ghost can win
+    const winner = aliveNonGhosts[0] ? { id: aliveNonGhosts[0].id, nick: aliveNonGhosts[0].nick } : null;
     broadcast({ type:'game_over', winner });
     // Don't automatically reset game or broadcast lobby - players remain in game
     // until they explicitly send "leave" message. This prevents them from appearing
@@ -298,19 +303,45 @@ function endGameIfNeeded(){
 
 function formatTime(ms){ const s=Math.floor(ms/1000); const m=String(Math.floor(s/60)).padStart(2,'0'); const ss=String(s%60).padStart(2,'0'); return `${m}:${ss}`; }
 
-function canWalk(grid, r,c){ return grid[r] && grid[r][c] && grid[r][c].type===CELL.FLOOR && !hasBombAt(r,c); }
-function hasBombAt(r,c){ return state.game.bombs.some(b=>b.r===r && b.c===c); }
+function canWalk(grid, r, c, isGhost){
+  if (!grid[r] || !grid[r][c]) return false;
+  // Ghosts can pass through bombs and blocks, but not walls
+  if (isGhost){
+    return grid[r][c].type !== CELL.WALL;
+  }
+  // Normal players need floor and no bomb
+  return grid[r][c].type === CELL.FLOOR && !hasBombAt(r,c);
+}
+// PERFORMANCE: Manual loop instead of .some()
+function hasBombAt(r,c){
+  const bombs = state.game.bombs;
+  for (let i = 0; i < bombs.length; i++) {
+    if (bombs[i].r === r && bombs[i].c === c) return true;
+  }
+  return false;
+}
 
 function tickGame(dt){
   const g = state.game; if (!g) return;
-  if (g.paused || g.over) return;
+  // PERFORMANCE: Removed hasGhosts check (was calling .some() 60 times/sec)
+  // Game ticks even after game over to allow ghosts to move and potentially die
+  if (g.paused) return;
   const currentTime = now();
   // Update time
   g.time = formatTime(currentTime - g.startAt);
+  // PERFORMANCE: Build player-to-client lookup once instead of searching for each player
+  const playerToClient = new Map();
+  for (const [sid, client] of state.sessions.entries()) {
+    playerToClient.set(client.id, client);
+  }
+
   // Apply inputs (one tile per key press)
-  g.players.forEach(p=>{
-    const client = [...state.sessions.values()].find(c=>c.id===p.id);
-    if (!client || p.dead) return;
+  const playerCount = g.players.length;
+  for (let pi = 0; pi < playerCount; pi++) {
+    const p = g.players[pi];
+    const client = playerToClient.get(p.id);
+    // Allow ghosts to move even if dead flag is set
+    if (!client || (p.dead && !p.ghost)) continue;
     if (!client.lastInput) client.lastInput = {};
     const inp = client.input || {};
     const lastInp = client.lastInput;
@@ -320,16 +351,23 @@ function tickGame(dt){
       if (inp[d.key] && (!lastInp[d.key] || readyForRepeat)){
         const nr = p.r + d.dr;
         const nc = p.c + d.dc;
-        if (canWalk(g.grid, nr, nc)){
+        if (canWalk(g.grid, nr, nc, p.ghost)){
           p.r = nr;
           p.c = nc;
           p.dir = d.dir;
           // Movement repeat interval scales with player's speed power
           const baseRepeat = Math.max(70, Math.round(1000 / (CONFIG.baseSpeed * 2)));
-          const speedLvl = (p.powers && typeof p.powers.speed==='number') ? p.powers.speed : 0;
-          const factor = 1 + 0.5 * speedLvl; // each speed level ~50% faster repeat
-          const repeatMs = Math.max(40, Math.round(baseRepeat / factor));
-          client.nextMoveAt = currentTime + repeatMs;
+
+          if (p.ghost) {
+            // Ghosts move 5x slower than normal players
+            const ghostRepeat = baseRepeat * 5;
+            client.nextMoveAt = currentTime + ghostRepeat;
+          } else {
+            const speedLvl = (p.powers && typeof p.powers.speed==='number') ? p.powers.speed : 0;
+            const factor = 1 + 0.5 * speedLvl; // each speed level ~50% faster repeat
+            const repeatMs = Math.max(40, Math.round(baseRepeat / factor));
+            client.nextMoveAt = currentTime + repeatMs;
+          }
         }
         break;
       }
@@ -339,44 +377,193 @@ function tickGame(dt){
       client.nextMoveAt = 0;
     }
 
-    if (inp.bomb && !lastInp.bomb){
-      const bombsByP = g.bombs.filter(b=>b.owner===p.id).length;
+    // Ghosts cannot place bombs
+    // PERFORMANCE: Count bombs manually instead of using .filter()
+    if (!p.ghost && inp.bomb && !lastInp.bomb){
+      let bombsByP = 0;
+      for (let bi = 0; bi < g.bombs.length; bi++) {
+        if (g.bombs[bi].owner === p.id) bombsByP++;
+      }
       if (bombsByP < p.powers.bombs && !hasBombAt(p.r,p.c)){
         g.bombs.push({ r:p.r, c:p.c, owner:p.id, at: currentTime, fuse: CONFIG.bombFuseMs });
       }
     }
 
     client.lastInput = { ...inp };
-  });
-  // Update bombs
-  const toExplode = g.bombs.filter(b => currentTime - b.at >= b.fuse);
-  toExplode.forEach(b => explodeBomb(g, b));
-  g.bombs = g.bombs.filter(b => currentTime - b.at < b.fuse);
-  // Clear expired flames
-  g.flames = g.flames.filter(f => currentTime - f.at < CONFIG.flameMs);
-  // Pick up power-ups
-  g.players.forEach(p=>{
-    if (p.dead) return;
-    const idx = g.powerups.findIndex(u=>u.r===p.r && u.c===p.c);
-    if (idx !== -1){
-      const u = g.powerups[idx];
-      if (u.kind==='bombs') p.powers.bombs++;
-      else if (u.kind==='range') p.powers.range++;
-      else if (u.kind==='speed') p.powers.speed++;
-      g.powerups.splice(idx,1);
+  }
+
+  // Update bombs (allow explosions even after game over so ghosts can be killed)
+  // PERFORMANCE: Optimized to avoid creating filtered arrays
+  const bombsLen = g.bombs.length;
+  const bombsToKeep = [];
+  for (let i = 0; i < bombsLen; i++) {
+    const b = g.bombs[i];
+    if (currentTime - b.at >= b.fuse) {
+      explodeBomb(g, b);
+    } else {
+      bombsToKeep.push(b);
     }
-  });
-  // Damage players
-  g.players.forEach(p=>{
-    if (p.dead) return;
-    const onFlame = g.flames.some(f => f.r===p.r && f.c===p.c);
+  }
+  g.bombs = bombsToKeep;
+
+  // Pick up power-ups (ghosts cannot pick up power-ups)
+  // PERFORMANCE: Use for-loop instead of forEach
+  for (let i = 0; i < playerCount; i++) {
+    const p = g.players[i];
+    if (p.dead || p.ghost) continue;
+    const powerupsLen = g.powerups.length;
+    for (let j = 0; j < powerupsLen; j++) {
+      const u = g.powerups[j];
+      if (u.r === p.r && u.c === p.c) {
+        if (u.kind === 'bombs') p.powers.bombs++;
+        else if (u.kind === 'range') p.powers.range++;
+        else if (u.kind === 'speed') p.powers.speed++;
+        g.powerups.splice(j, 1);
+        break; // Found powerup, move to next player
+      }
+    }
+  }
+
+  // PERFORMANCE: Create flame position Set for O(1) lookups instead of O(n) .some() calls
+  // This is critical - with .some(), checking 4 players × 10 flames = 40 operations per tick
+  // With Set, it's just 4 operations per tick
+  const flamePositions = new Set();
+  const flamesLen = g.flames.length;
+  for (let i = 0; i < flamesLen; i++) {
+    flamePositions.add(`${g.flames[i].r},${g.flames[i].c}`);
+  }
+
+  // Track players who just became ghosts THIS TICK (only create Set if needed)
+  let newGhostsThisTick = null;
+
+  // PERFORMANCE: Use for-loop instead of forEach, and Set lookup instead of .some()
+  const playersCount = g.players.length;
+  for (let i = 0; i < playersCount; i++) {
+    const p = g.players[i];
+    if (p.dead || p.ghost) continue; // Skip dead players and ghosts
+
+    const playerRow = Math.floor(p.r);
+    const playerCol = Math.floor(p.c);
+    const onFlame = flamePositions.has(`${playerRow},${playerCol}`);
+
+    // Normal player hit by flame
     if (onFlame && currentTime >= p.invUntil){
-      p.lives -= 1; p.invUntil = currentTime + 1000;
-      if (p.lives <= 0){ p.dead = true; }
+      p.lives -= 1;
+      p.invUntil = currentTime + 1000;
+      if (p.lives <= 0){
+        // Turn into ghost instead of dying
+        p.dead = false;
+        p.ghost = true;
+        p.lives = 0;
+        // Give ghost 600ms immunity so flames (which last 500ms) can expire
+        p.invUntil = currentTime + 600;
+        // Lazy-create Set only when we actually have a new ghost
+        if (!newGhostsThisTick) newGhostsThisTick = new Set();
+        newGhostsThisTick.add(p.id);
+      }
     }
-  });
+  }
+
+  // Ghost flame damage - ghosts DIE PERMANENTLY when hit by flames
+  // PERFORMANCE: Use for-loop and Set lookup
+  for (let i = 0; i < playersCount; i++) {
+    const p = g.players[i];
+    if (!p.ghost || p.dead) continue; // Only check living ghosts
+    if (newGhostsThisTick && newGhostsThisTick.has(p.id)) continue; // Skip newly created ghosts
+    if (currentTime < p.invUntil) continue; // Skip if still immune
+
+    const playerRow = Math.floor(p.r);
+    const playerCol = Math.floor(p.c);
+    const onFlame = flamePositions.has(`${playerRow},${playerCol}`);
+
+    if (onFlame){
+      // Ghost dies PERMANENTLY - no revival possible
+      p.dead = true;
+      p.ghost = false;
+      p.lives = 0;
+
+      // PERFORMANCE: Find player's WebSocket directly without creating arrays
+      // Build a reverse map from player id to sid (cached in session)
+      let playerSid = null;
+      for (const [sid, session] of state.sessions.entries()) {
+        if (session.id === p.id) {
+          playerSid = sid;
+          break;
+        }
+      }
+
+      // Send "you lost" message directly to this player's WebSocket
+      if (playerSid) {
+        for (const ws of wss.clients) {
+          const sid = state.wsToSid.get(ws);
+          if (sid === playerSid && ws.readyState === 1) {
+            send(ws, { type: 'game_over', winner: null, youLost: true });
+            break; // Found the player, no need to check other clients
+          }
+        }
+      }
+    }
+  }
+
+  // Clear expired flames AFTER all damage checks
+  // PERFORMANCE: Manual filtering instead of .filter()
+  const flamesToKeep = [];
+  for (let i = 0; i < flamesLen; i++) {
+    if (currentTime - g.flames[i].at < CONFIG.flameMs) {
+      flamesToKeep.push(g.flames[i]);
+    }
+  }
+  g.flames = flamesToKeep;
 
   endGameIfNeeded();
+
+  // Ghost collision: ghosts can revive by touching alive players
+  // PERFORMANCE: Optimized to avoid nested loops and array allocations
+  const playersLen = g.players.length;
+  for (let i = 0; i < playersLen; i++) {
+    const ghost = g.players[i];
+    // Skip if not a living ghost
+    if (ghost.dead || !ghost.ghost) continue;
+
+    const ghostRow = Math.floor(ghost.r);
+    const ghostCol = Math.floor(ghost.c);
+
+    // Check collision with all alive non-ghost players
+    for (let j = 0; j < playersLen; j++) {
+      if (i === j) continue; // Skip self
+      const alive = g.players[j];
+      // Skip if not a living non-ghost player
+      if (alive.dead || alive.ghost) continue;
+
+      const aliveRow = Math.floor(alive.r);
+      const aliveCol = Math.floor(alive.c);
+
+      // Check if ghost and alive player are on the same grid cell
+      if (ghostRow === aliveRow && ghostCol === aliveCol){
+        // Only process collision if alive player can lose a life (not invincible)
+        if (currentTime >= alive.invUntil) {
+          // Revive the ghost
+          ghost.ghost = false;
+          ghost.dead = false;
+          ghost.lives = 1;
+          ghost.invUntil = currentTime + 2000; // 2s invincibility after revival
+
+          // The alive player loses 1 life for touching the ghost
+          alive.lives -= 1;
+          alive.invUntil = currentTime + 1000; // 1s invincibility
+          if (alive.lives <= 0){
+            // Turn into ghost instead of dying
+            alive.dead = false;
+            alive.ghost = true;
+            alive.lives = 0;
+            // Give the new ghost immunity so they don't die immediately from flames
+            alive.invUntil = currentTime + 600;
+          }
+          break; // Ghost already revived, stop checking other players
+        }
+      }
+    }
+  }
 
   if (!g.lastSnapshotAt || (currentTime - g.lastSnapshotAt) >= Math.round(1000/CONFIG.snapshotRate)){
     broadcastSnapshot();
@@ -387,14 +574,39 @@ function tickGame(dt){
 function buildSnapshot(){
   const g = state.game;
   if (!g) return null;
+
+  // PERFORMANCE: Use for-loops instead of .map() for arrays that update 60 times/sec
+  const players = [];
+  for (let i = 0; i < g.players.length; i++) {
+    const p = g.players[i];
+    players.push({ id:p.id, nick:p.nick, r:p.r, c:p.c, dir:p.dir, lives:p.lives, powers:p.powers, dead:p.dead, ghost:p.ghost });
+  }
+
+  const bombs = [];
+  for (let i = 0; i < g.bombs.length; i++) {
+    bombs.push({ r:g.bombs[i].r, c:g.bombs[i].c });
+  }
+
+  const flames = [];
+  for (let i = 0; i < g.flames.length; i++) {
+    flames.push({ r:g.flames[i].r, c:g.flames[i].c });
+  }
+
+  const powerups = [];
+  const powerupsArray = g.powerups || [];
+  for (let i = 0; i < powerupsArray.length; i++) {
+    const u = powerupsArray[i];
+    powerups.push({ r:u.r, c:u.c, kind:u.kind });
+  }
+
   return {
     rows: CONFIG.rows,
     cols: CONFIG.cols,
     cells: g.grid,
-    players: g.players.map(p=>({ id:p.id, nick:p.nick, r:p.r, c:p.c, dir:p.dir, lives:p.lives, powers:p.powers, dead:p.dead })),
-    bombs: g.bombs.map(b=>({ r:b.r, c:b.c })),
-    flames: g.flames.map(f=>({ r:f.r, c:f.c })),
-    powerups: (g.powerups||[]).map(u=>({ r:u.r, c:u.c, kind:u.kind })),
+    players: players,
+    bombs: bombs,
+    flames: flames,
+    powerups: powerups,
     time: g.time,
     paused: g.paused,
     hud: { score: 0 }
@@ -404,39 +616,64 @@ function buildSnapshot(){
 function broadcastSnapshot(){
   const snapshot = buildSnapshot();
   if (!snapshot) return;
-  wss.clients.forEach(ws=>{
+
+  // PERFORMANCE: Build player lookup map once instead of calling .find() for each client
+  const playerById = new Map();
+  for (let i = 0; i < state.game.players.length; i++) {
+    const p = state.game.players[i];
+    playerById.set(p.id, p);
+  }
+
+  // PERFORMANCE: Use for-of instead of forEach, and Map lookup instead of .find()
+  for (const ws of wss.clients) {
     const sid = state.wsToSid.get(ws);
-    if (!sid) return;
+    if (!sid) continue;
     const client = state.sessions.get(sid);
-    if (!client) return;
-    const you = state.game.players.find(p=>p.id===client.id) || null;
+    if (!client) continue;
+    const you = playerById.get(client.id) || null;
     send(ws, { type:'snapshot', state: { ...snapshot, you } });
-  });
+  }
 }
 
 function explodeBomb(g, b){
-  const owner = g.players.find(p=>p.id===b.owner);
+  // PERFORMANCE: Find owner once instead of using .find()
+  let owner = null;
+  for (let i = 0; i < g.players.length; i++) {
+    if (g.players[i].id === b.owner) {
+      owner = g.players[i];
+      break;
+    }
+  }
   const range = Math.max(1, owner ? owner.powers.range : 1);
   const dirs = [ [0,0], [-1,0], [1,0], [0,-1], [0,1] ];
-  dirs.forEach(([dr,dc], idx)=>{
-    for (let step=0; step<=range; step++){
-      const r = b.r + dr*step, c = b.c + dc*step;
+  const explosionTime = now();
+
+  // PERFORMANCE: Use for-loop instead of forEach
+  for (let di = 0; di < dirs.length; di++) {
+    const [dr, dc] = dirs[di];
+    for (let step = 0; step <= range; step++){
+      const r = b.r + dr * step, c = b.c + dc * step;
       if (!g.grid[r] || !g.grid[r][c]) break;
       const cell = g.grid[r][c];
-      if (cell.type===CELL.WALL) break;
+      if (cell.type === CELL.WALL) break;
       // flame
-      g.flames.push({ r, c, at: now() });
-      if (cell.type===CELL.BLOCK){
+      g.flames.push({ r, c, at: explosionTime });
+      if (cell.type === CELL.BLOCK){
         // destroy and maybe drop power-up
         cell.type = CELL.FLOOR;
         maybeDropPowerUp(g, r, c);
         break; // stop in this direction
       }
-      // chain bombs
-      const other = g.bombs.find(ob=>ob!==b && ob.r===r && ob.c===c);
-      if (other){ other.at = 0; }
+      // PERFORMANCE: chain bombs - manual search instead of .find()
+      for (let bi = 0; bi < g.bombs.length; bi++) {
+        const other = g.bombs[bi];
+        if (other !== b && other.r === r && other.c === c) {
+          other.at = 0;
+          break;
+        }
+      }
     }
-  });
+  }
 }
 
 function maybeDropPowerUp(g, r, c){

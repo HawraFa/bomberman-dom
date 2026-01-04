@@ -109,8 +109,11 @@ export function Chat({log, onSend, yourId}){
   );
 }
 
-export function HUD({lives, score, time, fps, powers, onLeave}){
+export function HUD({lives, score, time, fps, powers, onLeave, isGhost}){
   return h('div', { class:'hud col' },
+    isGhost ? h('div', { class:'row ghost-status' },
+      h('div', { class:'ghost-badge' }, '👻 GHOST MODE')
+    ) : null,
     h('div', { class:'row' }, h('div', {}, 'Lives'), h('div', { class:'badge' }, String(lives))),
     h('div', { class:'row' }, h('div', {}, 'Score'), h('div', { class:'badge' }, String(score))),
     h('div', { class:'row' }, h('div', {}, 'Time'), h('div', { class:'badge' }, time)),
@@ -141,7 +144,8 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
   const playersLen = players.length;
   for (let i = 0; i < playersLen; i++) {
     const p = players[i];
-    if (p.dead) continue;
+    // Skip dead players UNLESS they are ghosts (ghosts can still move and be seen)
+    if (p.dead && !p.ghost) continue;
 
     // Player body
     const moving = !(Number.isInteger(p.r) && Number.isInteger(p.c));
@@ -149,7 +153,8 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
     const onFlame = flameSet.has(`${pr},${pc}`);
     const dirCls = p.dir ? (' dir-'+p.dir) : '';
     const species = ['species-crystal','species-jelly','species-cyber','species-ancient'][((p.id-1)%4+4)%4];
-    const cls = 'player '+species+' p'+p.id + dirCls + (moving ? ' moving' : '') + (onFlame ? ' hurt' : '');
+    const ghostCls = p.ghost ? ' ghost' : '';
+    const cls = 'player '+species+' p'+p.id + dirCls + (moving ? ' moving' : '') + (onFlame ? ' hurt' : '') + ghostCls;
     // Use string for style to enable efficient comparison in virtual DOM
     const playerStyle = `transform:translate(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r}))`;
     overlays.push(h('div', { class: cls, style: playerStyle },
@@ -162,8 +167,9 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
     ));
     // Player name label
     const label = (typeof p.nick === 'string' && p.nick) ? p.nick : ('P'+p.id);
+    const ghostLabel = p.ghost ? ' 👻' : '';
     const nameStyle = `transform:translate(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r} - var(--tile) * 0.3))`;
-    overlays.push(h('div', { class:'name p'+p.id, style: nameStyle }, label));
+    overlays.push(h('div', { class:'name p'+p.id, style: nameStyle }, label + ghostLabel));
   }
 
   // PERFORMANCE: Pre-allocate array size hint
@@ -213,6 +219,19 @@ export function GameOverOverlay({ title='GAME OVER', message='You have no lives 
       h('p', {}, message),
       h('div', { class:'button-row' },
         Button({ label: 'Back to Lobby', onclick: onRestart })
+      )
+    )
+  );
+}
+
+export function LeaveConfirmOverlay({ onConfirm, onCancel }) {
+  return h('div', { class:'game-over-overlay' },
+    h('div', { class:'game-over-content' },
+      h('h2', {}, 'Leave Game?'),
+      h('p', {}, 'Are you sure you want to leave the game?'),
+      h('div', { class:'button-row' },
+        Button({ label: 'Cancel', onclick: onCancel, kind: 'primary' }),
+        Button({ label: 'Leave', onclick: onConfirm, kind: 'danger' })
       )
     )
   );

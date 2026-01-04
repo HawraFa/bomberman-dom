@@ -1,6 +1,6 @@
 // App bootstrap: routing, state, WebSocket client, rendering (ES module)
 import { h, createRenderer, createState as createStore, createRouter } from './mf.js';
-import { TextInput, Button, Chat, HUD, Grid, GameOverOverlay } from './components.js';
+import { TextInput, Button, Chat, HUD, Grid, GameOverOverlay, LeaveConfirmOverlay } from './components.js';
 import { INPUT, DEFAULT_CONFIG, emptyClientState, interpolatePlayers } from './gameLogic.js';
 import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
@@ -163,6 +163,43 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
             }
           }
 
+          // Ghost state changes
+          const prevGhost = prev.you && typeof prev.you.ghost==='boolean' ? prev.you.ghost : false;
+          const nextGhost = msg.state.you && typeof msg.state.you.ghost==='boolean' ? msg.state.you.ghost : false;
+          const prevDead = prev.you && typeof prev.you.dead==='boolean' ? prev.you.dead : false;
+          const nextDead = msg.state.you && typeof msg.state.you.dead==='boolean' ? msg.state.you.dead : false;
+
+          if (!prevGhost && nextGhost && st.ui.ghostToastGuard !== msg.state.time){
+            // Became a ghost
+            const toast = { msg: 'You became a ghost! Touch another player to revive!', type: 'ghost', at: Date.now() };
+            const toastTime = msg.state.time;
+            const freshState = store.getState();
+            store.setState({ ui: { ...freshState.ui, ghostToast: toast, ghostToastGuard: toastTime } });
+            setTimeout(()=>{
+              const s2 = store.getState();
+              if (s2.ui && s2.ui.ghostToast === toast){
+                store.setState({ ui: { ...s2.ui, ghostToast: null } });
+              }
+            }, 3000);
+          } else if (prevGhost && !nextGhost && st.ui.ghostToastGuard !== msg.state.time){
+            // Revived from ghost - reset gameOverHandled so they can see game over if they die again
+            gameOverHandled = false;
+            const toast = { msg: 'You were revived! You have 1 life!', type: 'revive', at: Date.now() };
+            const toastTime = msg.state.time;
+            const freshState = store.getState();
+            store.setState({ ui: { ...freshState.ui, ghostToast: toast, ghostToastGuard: toastTime } });
+            setTimeout(()=>{
+              const s2 = store.getState();
+              if (s2.ui && s2.ui.ghostToast === toast){
+                store.setState({ ui: { ...s2.ui, ghostToast: null } });
+              }
+            }, 3000);
+          } else if (prevGhost && nextDead && !prevDead){
+            // Ghost died permanently - check if game should end
+            // Don't set gameOver here - let the server's game_over message handle it
+            // This ensures all players see the correct game over state
+          }
+
           // Power-up pickup toasts (bombs, range, speed)
           try {
             const prevYouP = prev.you && prev.you.powers ? prev.you.powers : null;
@@ -206,23 +243,31 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
         store.setState(updates);
       } else if (msg.type==='game_over'){
         // Guard: prevent duplicate handling if server sends message multiple times
-        // Also check if gameOver already exists to prevent duplicates
+        // But allow updating if the game over state changes (e.g., ghost dies after game over)
         const stNow = store.getState();
         const existingGameOver = stNow.ui && stNow.ui.gameOver;
-        if (gameOverHandled || existingGameOver) {
-          // If gameOver already exists, don't create duplicate
-          return;
-        }
-        gameOverHandled = true;
 
         const you = (stNow.lastSnapshot && stNow.lastSnapshot.you) || (stNow.game && stNow.game.you) || null;
+
         let lost = true;
-        if (you && msg.winner && msg.winner.id === you.id) lost = false;
-        const ui = stNow.ui || {};
-        // Only set gameOver if it doesn't already exist
-        if (!ui.gameOver) {
-          store.setState({ ui: { ...ui, gameOver: { at: Date.now(), lost, winner: msg.winner || null, server: true } } });
+        // Check explicit youLost flag first (sent when ghost dies permanently)
+        if (msg.youLost === true) {
+          lost = true;
+        } else if (you && msg.winner && msg.winner.id === you.id) {
+          lost = false;
+        } else if (you && msg.winner) {
+          // If there's a winner and it's not you, you lost (whether you're alive, ghost, or dead)
+          lost = true;
+        } else if (!msg.winner && you && (you.dead || you.ghost)) {
+          // If no winner but you're dead or a ghost, you lost
+          lost = true;
         }
+
+        // Always update game over state when server sends game_over message
+        // This ensures all players (including ghosts and dead players) see the message
+        gameOverHandled = true;
+        const ui = stNow.ui || {};
+        store.setState({ ui: { ...ui, gameOver: { at: Date.now(), lost, winner: msg.winner || null, server: true } } });
       } else if (msg.type==='player_left'){
         const stNow = store.getState();
         const ui = stNow.ui || {};
@@ -403,9 +448,14 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     const showGameOver = !!go;
 
     function onLeave(){
-      const confirmed = confirm('Are you sure you want to leave the game?');
-      if (!confirmed) return;
+      // Show leave confirmation overlay
+      const s = store.getState();
+      store.setState({
+        ui: { ...(s.ui||{}), showLeaveConfirm: true }
+      });
+    }
 
+    function confirmLeave(){
       // Send leave message to server so other players are notified
       const s = store.getState();
       send(s.ws, { type: 'leave' });
@@ -415,7 +465,7 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
       // Clear game state
       store.setState({
-        ui: { ...(s.ui||{}), gameOver: null },
+        ui: { ...(s.ui||{}), gameOver: null, showLeaveConfirm: false },
         prevSnapshot: null,
         lastSnapshot: null,
         game: emptyClientState()
@@ -423,6 +473,14 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
       // Navigate to lobby
       router.navigate('/lobby');
+    }
+
+    function cancelLeave(){
+      // Just hide the overlay
+      const s = store.getState();
+      store.setState({
+        ui: { ...(s.ui||{}), showLeaveConfirm: false }
+      });
     }
 
     function onRestart(){
@@ -447,7 +505,7 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
     return h('div', { class:'card game-wrap' },
       Grid({ rows:g.rows, cols:g.cols, cells:g.cells, players:g.players, bombs:g.bombs, flames:g.flames, powerups:g.powerups||[] }),
-      HUD({ lives: g.you?g.you.lives:3, score: g.hud.score, time: g.time, fps: g.hud.fps, powers: g.you?g.you.powers:{bombs:1,range:1,speed:0}, onLeave }),
+      HUD({ lives: g.you?g.you.lives:3, score: g.hud.score, time: g.time, fps: g.hud.fps, powers: g.you?g.you.powers:{bombs:1,range:1,speed:0}, onLeave, isGhost: g.you?g.you.ghost:false }),
       (lobby && Array.isArray(lobby.players) && lobby.players.length ? null : null),
       // Life loss toast overlay
       (ui.lifeToast ? h('div', { class:'life-toast' },
@@ -462,6 +520,11 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
           h('div', { class: 'life-text power-text' + (ui.powerToast.type ? (' type-'+ui.powerToast.type) : '') }, (ui.powerToast.msgs||[]).join(' '))
         )
       ) : null),
+      (ui.ghostToast ? h('div', { class:'ghost-toast toast-' + (ui.ghostToast.type||'ghost') },
+        h('div', { class:'life-toast-inner' },
+          h('div', { class:'life-text' }, ui.ghostToast.msg)
+        )
+      ) : null),
       (ui.playerLeftToast ? h('div', { class:'player-left-toast' },
         h('div', { class:'life-toast-inner' },
           h('div', { class:'life-text' }, ui.playerLeftToast.playerName + ' left the game')
@@ -474,7 +537,8 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
           (isLastStanding ? 'Last player standing! Congratulations!' : 'You are the winner!') :
           (go.winner ? ('Winner: '+go.winner.nick) : 'You have no lives left!');
         return GameOverOverlay({ title, message, onRestart });
-      })() : null)
+      })() : null),
+      (ui.showLeaveConfirm ? LeaveConfirmOverlay({ onConfirm: confirmLeave, onCancel: cancelLeave }) : null)
     );
   }
 
