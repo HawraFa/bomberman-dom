@@ -109,7 +109,12 @@ export function Chat({log, onSend, yourId}){
   );
 }
 
-export function HUD({lives, score, time, fps, powers, onLeave, isGhost}){
+export function HUD({lives, score, time, fps, powers, powerTimers, powerActive, onLeave, isGhost}){
+  powerTimers = powerTimers || { bombs:0, range:0, speed:0 };
+  powerActive = powerActive || { bombs:0, range:0, speed:0 };
+  const bombTitle = 'Bombs ' + powers.bombs + (powerActive.bombs ? (' (+' + powerActive.bombs + ')') : '');
+  const rangeTitle = 'Range ' + powers.range + (powerActive.range ? (' (+' + powerActive.range + ')') : '');
+  const speedTitle = 'Speed ' + powers.speed + (powerActive.speed ? (' (+' + powerActive.speed + ')') : '');
   return h('div', { class:'hud col' },
     isGhost ? h('div', { class:'row ghost-status' },
       h('div', { class:'ghost-badge' }, '👻 GHOST MODE')
@@ -117,11 +122,25 @@ export function HUD({lives, score, time, fps, powers, onLeave, isGhost}){
     h('div', { class:'row' }, h('div', {}, 'Lives'), h('div', { class:'badge' }, String(lives))),
     h('div', { class:'row' }, h('div', {}, 'Score'), h('div', { class:'badge' }, String(score))),
     h('div', { class:'row' }, h('div', {}, 'Time'), h('div', { class:'badge' }, time)),
+    // Powers summary (icons)
     h('div', { class:'row' }, h('div', {}, 'Powers'), h('div', {},
-      h('span', { class:'power bombs', title:'Bombs '+powers.bombs }),
-      h('span', { class:'power range', title:'Range '+powers.range }),
-      h('span', { class:'power speed', title:'Speed '+powers.speed })
+      h('span', { class:'power bombs', title: bombTitle }),
+      h('span', { class:'power range', title: rangeTitle }),
+      h('span', { class:'power speed', title: speedTitle })
     )),
+    // Labeled timers shown as rows underneath for better visibility
+    powerTimers.bombs > 0 ? h('div', { class:'row power-timer-row' },
+      h('div', { class:'power-timer-left' }, h('span', { class:'power bombs small' }), h('div', { class:'power-timer-label' }, 'Bombs power up')),
+      h('div', { class:'badge power-timer-value' }, Math.ceil(powerTimers.bombs/1000) + 's')
+    ) : null,
+    powerTimers.range > 0 ? h('div', { class:'row power-timer-row' },
+      h('div', { class:'power-timer-left' }, h('span', { class:'power range small' }), h('div', { class:'power-timer-label' }, 'Flame power up')),
+      h('div', { class:'badge power-timer-value' }, Math.ceil(powerTimers.range/1000) + 's')
+    ) : null,
+    powerTimers.speed > 0 ? h('div', { class:'row power-timer-row' },
+      h('div', { class:'power-timer-left' }, h('span', { class:'power speed small' }), h('div', { class:'power-timer-label' }, 'Speed power up')),
+      h('div', { class:'badge power-timer-value' }, Math.ceil(powerTimers.speed/1000) + 's')
+    ) : null,
     h('div', { class:'row' },
       Button({label: 'Leave', onclick:onLeave, kind:'danger'})
     )

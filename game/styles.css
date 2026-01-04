@@ -697,10 +697,21 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 .hud{ min-width: 240px; flex: 1 1 260px; }
 .hud .row{ justify-content:space-between; }
 .badge{ background:#0b0f17; border:1px solid #1f2937; padding:6px 10px; border-radius:999px; font-variant: tabular-nums; }
-.power{ width:18px; height:18px; display:inline-block; margin-left:6px; border-radius:4px; }
+.power{ width:18px; height:18px; display:inline-block; margin-left:6px; border-radius:4px; position:relative; }
 .power.bombs{ background:#0ea5e9; }
 .power.range{ background:#fde047; }
 .power.speed{ background:#34d399; }
+/* small variant used next to labels */
+.power.small{ width:12px; height:12px; margin-left:0; margin-right:8px; vertical-align:middle; border-radius:3px; }
+
+/* Power timer rows - aligned with HUD rows and using badge style for values */
+.power-timer-row{ justify-content:space-between; align-items:center; padding:6px 0; }
+.power-timer-left{ display:flex; align-items:center; }
+.power-timer-label{ font-size:14px; font-weight:600; color:#e5e7eb; }
+.badge.power-timer-value{ font-size:14px; padding:6px 10px; }
+
+/* Keep old small inline timer style available but deemphasized */
+.power-timer{ position:relative; left:6px; top:-2px; display:inline-block; font-size:11px; color:#e5e7eb; opacity:0.9; margin-left:6px; }
 .paused-overlay {
   position: fixed;
   top: 0;
@@ -807,7 +818,7 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 
 /* Life loss toast overlay */
 .life-toast{
-  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
   pointer-events:none; z-index: 21;
 }
 .life-toast::before{

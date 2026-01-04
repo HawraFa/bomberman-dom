@@ -257,6 +257,8 @@ function startGame(){
         dir: 'down',
         lives: 3,
         powers: { bombs:1, range:1, speed:0 },
+        // Temporary power-up expirations (timestamps in ms). Each pickup pushes now+25000.
+        powerExpires: { bombs: [], range: [], speed: [] },
         dead:false,
         ghost:false,
         invUntil:0
@@ -364,7 +366,9 @@ function tickGame(dt){
             const ghostRepeat = baseRepeat * 5;
             client.nextMoveAt = currentTime + ghostRepeat;
           } else {
-            const speedLvl = (p.powers && typeof p.powers.speed==='number') ? p.powers.speed : 0;
+            const baseSpeedLvl = (p.powers && typeof p.powers.speed==='number') ? p.powers.speed : 0;
+            const tempSpeed = (p.powerExpires && p.powerExpires.speed) ? p.powerExpires.speed.filter(t => t > currentTime).length : 0;
+            const speedLvl = baseSpeedLvl + tempSpeed;
             const factor = 1 + 0.5 * speedLvl; // each speed level ~50% faster repeat
             const repeatMs = Math.max(40, Math.round(baseRepeat / factor));
             client.nextMoveAt = currentTime + repeatMs;
@@ -385,7 +389,10 @@ function tickGame(dt){
       for (let bi = 0; bi < g.bombs.length; bi++) {
         if (g.bombs[bi].owner === p.id) bombsByP++;
       }
-      if (bombsByP < p.powers.bombs && !hasBombAt(p.r,p.c)){
+      // Compute effective bomb capacity including active temporary pickups
+      const tempBombs = (p.powerExpires && p.powerExpires.bombs) ? p.powerExpires.bombs.filter(t => t > currentTime).length : 0;
+      const effectiveBombs = p.powers.bombs + tempBombs;
+      if (bombsByP < effectiveBombs && !hasBombAt(p.r,p.c)){
         g.bombs.push({ r:p.r, c:p.c, owner:p.id, at: currentTime, fuse: CONFIG.bombFuseMs });
       }
     }
@@ -416,9 +423,11 @@ function tickGame(dt){
     for (let j = 0; j < powerupsLen; j++) {
       const u = g.powerups[j];
       if (u.r === p.r && u.c === p.c) {
-        if (u.kind === 'bombs') p.powers.bombs++;
-        else if (u.kind === 'range') p.powers.range++;
-        else if (u.kind === 'speed') p.powers.speed++;
+        // Add a 25s expiry for this player's temporary power. Stacks by pushing additional expiries.
+        if (!p.powerExpires) p.powerExpires = { bombs: [], range: [], speed: [] };
+        if (u.kind === 'bombs' || u.kind === 'range' || u.kind === 'speed') {
+          p.powerExpires[u.kind].push(currentTime + 25000);
+        }
         g.powerups.splice(j, 1);
         break; // Found powerup, move to next player
       }
@@ -428,6 +437,22 @@ function tickGame(dt){
   // PERFORMANCE: Create flame position Set for O(1) lookups instead of O(n) .some() calls
   // This is critical - with .some(), checking 4 players × 10 flames = 40 operations per tick
   // With Set, it's just 4 operations per tick
+  // CLEANUP: Remove expired temporary power-up entries so arrays don't grow indefinitely
+  for (let pi = 0; pi < playerCount; pi++) {
+    const pp = g.players[pi];
+    if (!pp.powerExpires) pp.powerExpires = { bombs: [], range: [], speed: [] };
+    const kinds = ['bombs', 'range', 'speed'];
+    for (let ki = 0; ki < kinds.length; ki++){
+      const k = kinds[ki];
+      const arr = pp.powerExpires[k];
+      const kept = [];
+      for (let ei = 0; ei < arr.length; ei++){
+        if (arr[ei] > currentTime) kept.push(arr[ei]);
+      }
+      pp.powerExpires[k] = kept;
+    }
+  }
+
   const flamePositions = new Set();
   const flamesLen = g.flames.length;
   for (let i = 0; i < flamesLen; i++) {
@@ -491,7 +516,24 @@ function buildSnapshot(){
   const players = [];
   for (let i = 0; i < g.players.length; i++) {
     const p = g.players[i];
-    players.push({ id:p.id, nick:p.nick, r:p.r, c:p.c, dir:p.dir, lives:p.lives, powers:p.powers, dead:p.dead, ghost:p.ghost });
+    // Compute totals and counts for temporary power expiries
+    const powerTimers = { bombs:0, range:0, speed:0 };
+    const powerActive = { bombs:0, range:0, speed:0 };
+    if (p.powerExpires) {
+      const kinds = ['bombs','range','speed'];
+      for (let ki = 0; ki < kinds.length; ki++){
+        const k = kinds[ki];
+        const arr = p.powerExpires[k] || [];
+        for (let ei = 0; ei < arr.length; ei++){
+          const exp = arr[ei];
+          if (exp > now()){
+            powerTimers[k] += (exp - now());
+            powerActive[k]++;
+          }
+        }
+      }
+    }
+    players.push({ id:p.id, nick:p.nick, r:p.r, c:p.c, dir:p.dir, lives:p.lives, powers:p.powers, dead:p.dead, ghost:p.ghost, powerTimers, powerActive });
   }
 
   const bombs = [];
@@ -542,7 +584,8 @@ function broadcastSnapshot(){
     if (!sid) continue;
     const client = state.sessions.get(sid);
     if (!client) continue;
-    const you = playerById.get(client.id) || null;
+    // Prefer the pre-computed snapshot player object (includes powerTimers/powerActive)
+    const you = (snapshot.players || []).find(p => p.id === client.id) || null;
     send(ws, { type:'snapshot', state: { ...snapshot, you } });
   }
 }
@@ -556,7 +599,9 @@ function explodeBomb(g, b){
       break;
     }
   }
-  const range = Math.max(1, owner ? owner.powers.range : 1);
+  // Effective range includes temporary range pickups
+  const tempRange = owner && owner.powerExpires && owner.powerExpires.range ? owner.powerExpires.range.filter(t => t > now()).length : 0;
+  const range = Math.max(1, owner ? (owner.powers.range + tempRange) : 1);
   const dirs = [ [0,0], [-1,0], [1,0], [0,-1], [0,1] ];
   const explosionTime = now();
 

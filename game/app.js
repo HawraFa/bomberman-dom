@@ -141,7 +141,7 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
           if (prevLives!=null && nextLives!=null && nextLives < prevLives){
             requestAnimationFrame(() => audio.loseLife());
             if (st.ui.lifeToastGuard !== msg.state.time){
-              const toast = { msg: 'Life Lost!', lives: nextLives, at: Date.now() };
+              const toast = { msg: 'you lost 1 life', lives: nextLives, at: Date.now() };
               const toastTime = msg.state.time;
               // Set toast synchronously to avoid async race conditions with gameOver
               const freshState = store.getState();
@@ -194,14 +194,15 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
           // Power-up pickup toasts (bombs, range, speed)
           try {
-            const prevYouP = prev.you && prev.you.powers ? prev.you.powers : null;
-            const nextYouP = msg.state.you && msg.state.you.powers ? msg.state.you.powers : null;
-            if (prevYouP && nextYouP && st.ui.powerToastGuard !== msg.state.time){
+            // Compare active temporary counts (powerActive) so pickup toasts trigger for temporary stacks
+            const prevYouActive = prev.you && prev.you.powerActive ? prev.you.powerActive : null;
+            const nextYouActive = msg.state.you && msg.state.you.powerActive ? msg.state.you.powerActive : null;
+            if (prevYouActive && nextYouActive && st.ui.powerToastGuard !== msg.state.time){
               const msgs = [];
               const types = [];
-              if ((nextYouP.bombs||0) > (prevYouP.bombs||0)) { msgs.push('More bombs!'); types.push('bombs'); }
-              if ((nextYouP.range||0) > (prevYouP.range||0)) { msgs.push('More flame!'); types.push('range'); }
-              if ((nextYouP.speed||0) > (prevYouP.speed||0)) { msgs.push('More speed!'); types.push('speed'); }
+              if ((nextYouActive.bombs||0) > (prevYouActive.bombs||0)) { msgs.push('More Bombs!!'); types.push('bombs'); }
+              if ((nextYouActive.range||0) > (prevYouActive.range||0)) { msgs.push('More Flame!!'); types.push('range'); }
+              if ((nextYouActive.speed||0) > (prevYouActive.speed||0)) { msgs.push('More Speed!!'); types.push('speed'); }
               if (msgs.length){
                 // Play pickup sound (throttled)
                 const now = performance.now();
@@ -210,7 +211,7 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
                   st._lastAudioTime.pickup = now;
                   requestAnimationFrame(() => audio.step());
                 }
-                const toast = { msgs, at: Date.now(), type: (types.length===1?types[0]:'multi') };
+                const toast = { msgs, msg: msgs.join(' '), at: Date.now(), type: (types.length===1?types[0]:'multi') };
                 const toastTime = msg.state.time;
                 // Set toast synchronously to avoid async race conditions with gameOver
                 const freshState = store.getState();
@@ -225,14 +226,9 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
             }
           } catch(e){}
         }
-        // Update game state - do NOT set gameOver here to avoid double-render flash
-        // Only the official 'game_over' message should set the overlay
-        // CRITICAL: Preserve existing ui to prevent clearing gameOver when snapshots arrive after game_over
-        const updates = { prevSnapshot: prev, lastSnapshot: msg.state, game: msg.state };
-        if (st.ui) {
-          updates.ui = st.ui;
-        }
-        store.setState(updates);
+        // Update game state
+        // IMPORTANT: Do not overwrite `ui` here, otherwise newly-set toasts (life/power/ghost) can be cleared immediately.
+        store.setState({ prevSnapshot: prev, lastSnapshot: msg.state, game: msg.state });
       } else if (msg.type==='game_over'){
         // Guard: prevent duplicate handling if server sends message multiple times
         // But allow updating if the game over state changes (e.g., ghost dies after game over)
@@ -491,19 +487,17 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
 
     return h('div', { class:'card game-wrap' },
       Grid({ rows:g.rows, cols:g.cols, cells:g.cells, players:g.players, bombs:g.bombs, flames:g.flames, powerups:g.powerups||[] }),
-      HUD({ lives: g.you?g.you.lives:3, score: g.hud.score, time: g.time, fps: g.hud.fps, powers: g.you?g.you.powers:{bombs:1,range:1,speed:0}, onLeave: gameHandlers.onLeave, isGhost: g.you?g.you.ghost:false }),
+      HUD({ lives: g.you?g.you.lives:3, score: g.hud.score, time: g.time, fps: g.hud.fps, powers: g.you?g.you.powers:{bombs:1,range:1,speed:0}, powerTimers: g.you?g.you.powerTimers:{bombs:0,range:0,speed:0}, powerActive: g.you?g.you.powerActive:{bombs:0,range:0,speed:0}, onLeave: gameHandlers.onLeave, isGhost: g.you?g.you.ghost:false }),
       (lobby && Array.isArray(lobby.players) && lobby.players.length ? null : null),
       // Life loss toast overlay
-      (ui.lifeToast ? h('div', { class:'life-toast' },
+      (ui.lifeToast ? h('div', { class:'player-left-toast' },
         h('div', { class:'life-toast-inner' },
-          h('div', { class:'life-icon' }),
-          h('div', { class:'life-text' }, 'Life Lost! ' + (g.you?('Lives: '+g.you.lives):''))
+          h('div', { class:'life-text' }, (ui.lifeToast && ui.lifeToast.msg) ? ui.lifeToast.msg : 'you lost 1 life')
         )
       ) : null),
-      (ui.powerToast ? h('div', { class:'power-toast' },
-        h('div', { class: 'life-toast-inner power-toast-inner' + (ui.powerToast.type ? (' type-'+ui.powerToast.type) : '') },
-          h('div', { class: 'power-icon' + (ui.powerToast.type ? (' type-'+ui.powerToast.type) : '') }),
-          h('div', { class: 'life-text power-text' + (ui.powerToast.type ? (' type-'+ui.powerToast.type) : '') }, (ui.powerToast.msgs||[]).join(' '))
+      (ui.powerToast ? h('div', { class:'player-left-toast' },
+        h('div', { class:'life-toast-inner' },
+          h('div', { class:'life-text' }, (ui.powerToast && ui.powerToast.msg) ? ui.powerToast.msg : ((ui.powerToast.msgs||[]).join(' ') || 'more power'))
         )
       ) : null),
       (ui.ghostToast ? h('div', { class:'ghost-toast toast-' + (ui.ghostToast.type||'ghost') },
@@ -511,6 +505,7 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
           h('div', { class:'life-text' }, ui.ghostToast.msg)
         )
       ) : null),
+
       (ui.playerLeftToast ? h('div', { class:'player-left-toast' },
         h('div', { class:'life-toast-inner' },
           h('div', { class:'life-text' }, ui.playerLeftToast.playerName + ' left the game')
