@@ -363,6 +363,67 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
   }
   requestAnimationFrame(frame);
 
+  // PERFORMANCE: Define handlers outside components to avoid recreation on every render
+  const gameHandlers = {
+    onLeave() {
+      const s = store.getState();
+      store.setState({
+        ui: { ...(s.ui||{}), showLeaveConfirm: true }
+      });
+    },
+
+    confirmLeave() {
+      const s = store.getState();
+      send(s.ws, { type: 'leave' });
+      if (audio.isEnabled()) audio.musicStop();
+      store.setState({
+        ui: { ...(s.ui||{}), gameOver: null, showLeaveConfirm: false },
+        prevSnapshot: null,
+        lastSnapshot: null,
+        game: emptyClientState()
+      });
+      router.navigate('/lobby');
+    },
+
+    cancelLeave() {
+      const s = store.getState();
+      store.setState({
+        ui: { ...(s.ui||{}), showLeaveConfirm: false }
+      });
+    },
+
+    onRestart() {
+      const s = store.getState();
+      send(s.ws, { type: 'leave' });
+      if (audio.isEnabled()) audio.musicStop();
+      store.setState({
+        ui: { ...(s.ui||{}), gameOver: null },
+        prevSnapshot: null,
+        lastSnapshot: null,
+        game: emptyClientState()
+      });
+      router.navigate('/lobby');
+    }
+  };
+
+  const lobbyHandlers = {
+    onLeave() {
+      try{ localStorage.removeItem('sid'); }catch{}
+      try{ localStorage.removeItem('nick'); }catch{}
+      const st = store.getState();
+      const ws = st.ws;
+      const freshLobby = { count: 0, max: 4, status: 'waiting', countdown: 0, readyCount: 0, myReady: false, players: [], yourId: null };
+      store.setState({ sid:null, nick:'', connected:false, ws:null, lobby: freshLobby, chat: [], lastSnapshot: null, prevSnapshot: null, game: emptyClientState() });
+      if(ws) try{ ws.close(); }catch{}
+      router.navigate('/');
+    },
+
+    onSend(text) {
+      const st = store.getState();
+      send(st.ws, { type:'chat', text });
+    }
+  };
+
   // Views
   function Home(){
     let nick = store.getState().nick || '';
@@ -386,7 +447,6 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
   function Lobby(){
     const st = store.getState();
     const { count, max, status, countdown, players=[], yourId } = st.lobby;
-    function onSend(text){ send(st.ws, { type:'chat', text }); }
 
     // FIX: Use players.length as fallback if count is 0
     const actualCount = count > 0 ? count : players.length;
@@ -419,18 +479,8 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
           return playerNodes;
         })()
       ),
-      Chat({ log: st.chat, onSend, yourId }),
-      Button({label:'Leave', onclick:()=>{ 
-        try{ localStorage.removeItem('sid'); }catch{}
-        try{ localStorage.removeItem('nick'); }catch{}
-        const ws = st.ws;
-        // Reset all client-side state to pristine Home
-        const freshLobby = { count: 0, max: 4, status: 'waiting', countdown: 0, readyCount: 0, myReady: false, players: [], yourId: null };
-        store.setState({ sid:null, nick:'', connected:false, ws:null, lobby: freshLobby, chat: [], lastSnapshot: null, prevSnapshot: null, game: emptyClientState() });
-        if(ws) try{ ws.close(); }catch{}
-        // Navigate to Home (renderer will replace DOM correctly)
-        router.navigate('/');
-      }, kind:'danger'})
+      Chat({ log: st.chat, onSend: lobbyHandlers.onSend, yourId }),
+      Button({label:'Leave', onclick: lobbyHandlers.onLeave, kind:'danger'})
     );
   }
 
@@ -447,65 +497,9 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     const go = ui.gameOver || null;
     const showGameOver = !!go;
 
-    function onLeave(){
-      // Show leave confirmation overlay
-      const s = store.getState();
-      store.setState({
-        ui: { ...(s.ui||{}), showLeaveConfirm: true }
-      });
-    }
-
-    function confirmLeave(){
-      // Send leave message to server so other players are notified
-      const s = store.getState();
-      send(s.ws, { type: 'leave' });
-
-      // Stop audio/music
-      if (audio.isEnabled()) audio.musicStop();
-
-      // Clear game state
-      store.setState({
-        ui: { ...(s.ui||{}), gameOver: null, showLeaveConfirm: false },
-        prevSnapshot: null,
-        lastSnapshot: null,
-        game: emptyClientState()
-      });
-
-      // Navigate to lobby
-      router.navigate('/lobby');
-    }
-
-    function cancelLeave(){
-      // Just hide the overlay
-      const s = store.getState();
-      store.setState({
-        ui: { ...(s.ui||{}), showLeaveConfirm: false }
-      });
-    }
-
-    function onRestart(){
-      const s = store.getState();
-
-      // Send leave message to server to remove player from game
-      send(s.ws, { type: 'leave' });
-
-      // Stop audio/music
-      if (audio.isEnabled()) audio.musicStop();
-
-      // Clear any game-over UI and reset client-side game snapshot so overlay cannot persist
-      store.setState({
-        ui: { ...(s.ui||{}), gameOver: null },
-        prevSnapshot: null,
-        lastSnapshot: null,
-        game: emptyClientState()
-      });
-
-      router.navigate('/lobby');
-    }
-
     return h('div', { class:'card game-wrap' },
       Grid({ rows:g.rows, cols:g.cols, cells:g.cells, players:g.players, bombs:g.bombs, flames:g.flames, powerups:g.powerups||[] }),
-      HUD({ lives: g.you?g.you.lives:3, score: g.hud.score, time: g.time, fps: g.hud.fps, powers: g.you?g.you.powers:{bombs:1,range:1,speed:0}, onLeave, isGhost: g.you?g.you.ghost:false }),
+      HUD({ lives: g.you?g.you.lives:3, score: g.hud.score, time: g.time, fps: g.hud.fps, powers: g.you?g.you.powers:{bombs:1,range:1,speed:0}, onLeave: gameHandlers.onLeave, isGhost: g.you?g.you.ghost:false }),
       (lobby && Array.isArray(lobby.players) && lobby.players.length ? null : null),
       // Life loss toast overlay
       (ui.lifeToast ? h('div', { class:'life-toast' },
@@ -536,9 +530,9 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
         const message = go.lost===false ?
           (isLastStanding ? 'Last player standing! Congratulations!' : 'You are the winner!') :
           (go.winner ? ('Winner: '+go.winner.nick) : 'You have no lives left!');
-        return GameOverOverlay({ title, message, onRestart });
+        return GameOverOverlay({ title, message, onRestart: gameHandlers.onRestart });
       })() : null),
-      (ui.showLeaveConfirm ? LeaveConfirmOverlay({ onConfirm: confirmLeave, onCancel: cancelLeave }) : null)
+      (ui.showLeaveConfirm ? LeaveConfirmOverlay({ onConfirm: gameHandlers.confirmLeave, onCancel: gameHandlers.cancelLeave }) : null)
     );
   }
 

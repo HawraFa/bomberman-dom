@@ -164,7 +164,7 @@ function updateEvents(element, oldEvents = {}, newEvents = {}) {
       element.removeEventListener(name, oldEvents[name]);
     }
   }
-  
+
   // Add new events
   for (const [name, handler] of Object.entries(newEvents)) {
     if (oldEvents[name] !== handler) {
