@@ -7,6 +7,10 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
   const root = document.getElementById('app');
   const render = createRenderer(root);
 
+  // CRITICAL: Game over state stored OUTSIDE reactive system to prevent duplicate renders
+  let gameOverState = null; // { at: timestamp, lost: boolean, winner: object|null, reason: string }
+  let gameOverOverlayElement = null; // Real DOM element, created ONCE
+
   // Audio: lightweight WebAudio SFX
   const audio = createAudio();
   // Initialize on first user gesture to satisfy autoplay policies
@@ -35,6 +39,61 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
   let reconnectTimer = null;
   let retryDelay = 300; // ms, capped
   let gameOverHandled = false; // Guard to prevent duplicate game_over handling
+
+  // NUCLEAR OPTION: Create overlay directly in DOM, bypassing virtual DOM entirely
+  function showGameOverOverlayDirect(title, message) {
+    // CRITICAL: If ANYTHING is set, block immediately
+    if (gameOverOverlayElement) {
+      return;
+    }
+
+    // CRITICAL: Set to true IMMEDIATELY to block any subsequent calls
+    gameOverOverlayElement = true;
+
+    // EXTRA SAFETY: Remove any orphaned overlays from DOM
+    document.querySelectorAll('.game-over-overlay').forEach(el => el.remove());
+
+    // Create overlay element directly
+    const overlay = document.createElement('div');
+    overlay.className = 'game-over-overlay';
+    overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;z-index:100;backdrop-filter:blur(4px);';
+
+    const content = document.createElement('div');
+    content.className = 'game-over-content';
+    content.style.cssText = 'background:rgba(15,23,42,0.95);border:2px solid rgba(220,38,38,0.5);border-radius:12px;padding:3rem 2.5rem;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,0.5);max-width:90%;width:450px;';
+
+    const h2 = document.createElement('h2');
+    h2.textContent = title;
+    h2.style.cssText = 'color:#f43f5e;font-size:3.5rem;margin:0 0 1rem;font-weight:900;text-shadow:0 2px 8px rgba(244,63,94,0.5);letter-spacing:1px;';
+
+    const p = document.createElement('p');
+    p.textContent = message;
+    p.style.cssText = 'color:#e2e8f0;font-size:1.3rem;margin:0.5rem 0 2rem;';
+
+    const buttonRow = document.createElement('div');
+    buttonRow.className = 'button-row';
+    buttonRow.style.cssText = 'display:flex;gap:1rem;justify-content:center;margin-top:1.5rem;';
+
+    const button = document.createElement('button');
+    button.textContent = 'Back to Lobby';
+    button.className = 'primary';
+    button.onclick = () => {
+      if (gameOverOverlayElement) {
+        if (gameOverOverlayElement.remove) gameOverOverlayElement.remove();
+        gameOverOverlayElement = null;
+      }
+      gameHandlers.onRestart();
+    };
+
+    buttonRow.appendChild(button);
+    content.appendChild(h2);
+    content.appendChild(p);
+    content.appendChild(buttonRow);
+    overlay.appendChild(content);
+
+    document.body.appendChild(overlay);
+    gameOverOverlayElement = overlay;
+  }
 
   function wsConnect(nick, sid){
     const url = new URL(window.__SERVER_ORIGIN__);
@@ -93,13 +152,22 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
       } else if (msg.type==='start'){
         // Clear any lingering game-over UI from previous game
         const st = store.getState();
-        gameOverHandled = false; // Reset guard for new game
+        gameOverHandled = false;
+        gameOverState = null;
+        // Remove direct overlay if exists
+        if (gameOverOverlayElement) {
+          if (gameOverOverlayElement.remove) gameOverOverlayElement.remove();
+          gameOverOverlayElement = null;
+        }
+        // Also remove any orphaned overlays
+        const orphanedOverlay = document.querySelector('.game-over-overlay');
+        if (orphanedOverlay) orphanedOverlay.remove();
         store.setState({
           ui: { ...(st.ui||{}), gameOver: null, lifeToast: null, lifeToastGuard: null, powerToast: null, powerToastGuard: null },
           prevSnapshot: null,
           lastSnapshot: null,
           game: emptyClientState(),
-          allPlayers: {} // Reset all players list for new game
+          allPlayers: {}
         });
         if (audio.isEnabled()){
           audio.start();
@@ -254,42 +322,39 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
           ui: currentState.ui // Preserve UI state including any guards and toasts set earlier
         });
       } else if (msg.type==='game_over'){
-        // Guard: prevent duplicate handling if server sends the same game_over repeatedly
-        // Still allow updates if the outcome changes (e.g., winner resolved later)
-        const stNow = store.getState();
-        const existingGameOver = stNow.ui && stNow.ui.gameOver;
+        // NUCLEAR GUARD: Absolute blocking
+        if (gameOverHandled || gameOverState !== null || gameOverOverlayElement) {
+          return;
+        }
 
+        // Lock EVERYTHING immediately
+        gameOverHandled = true;
+        gameOverState = { pending: true };
+
+        const stNow = store.getState();
         const you = (stNow.lastSnapshot && stNow.lastSnapshot.you) || (stNow.game && stNow.game.you) || null;
 
         let lost = true;
-        // Check explicit youLost flag first (sent when ghost dies permanently)
         if (msg.youLost === true) {
           lost = true;
         } else if (you && msg.winner && msg.winner.id === you.id) {
           lost = false;
         } else if (you && msg.winner) {
-          // If there's a winner and it's not you, you lost (whether you're alive, ghost, or dead)
           lost = true;
         } else if (!msg.winner && you && (you.dead || you.ghost)) {
-          // If no winner but you're dead or a ghost, you lost
           lost = true;
         }
 
-        // If we have an existing identical outcome, skip updating state to avoid duplicate re-renders
-        if (existingGameOver) {
-          const prevWinnerId = existingGameOver.winner && existingGameOver.winner.id;
-          const nextWinnerId = msg.winner && msg.winner.id;
-          const same = existingGameOver.lost === lost && prevWinnerId === nextWinnerId;
-          if (same) {
-            gameOverHandled = true;
-            return;
-          }
-        }
+        // Set state
+        gameOverState = { at: Date.now(), lost, winner: msg.winner || null, reason: null };
 
-        // Update game over state (single source of truth for overlay)
-        gameOverHandled = true;
-        const ui = stNow.ui || {};
-        store.setState({ ui: { ...ui, gameOver: { at: Date.now(), lost, winner: msg.winner || null, server: true } } });
+        // NUCLEAR: Inject overlay directly into DOM, NO virtual DOM involved
+        const title = lost ? 'YOU LOST!' : 'YOU WON!';
+        const message = lost
+          ? (msg.winner ? ('Winner: ' + msg.winner.nick) : 'You have no lives left!')
+          : 'You are the winner!';
+
+        showGameOverOverlayDirect(title, message);
       } else if (msg.type==='player_left'){
         const stNow = store.getState();
         const ui = stNow.ui || {};
@@ -329,16 +394,24 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
         // If only one player remaining, declare victory
         if (msg.remainingPlayers === 1) {
           setTimeout(() => {
-            // Only show victory if gameOver hasn't been handled yet (in case game_over message also arrives)
-            if (gameOverHandled) return;
-            gameOverHandled = true;
+            // NUCLEAR GUARD: Block if already shown
+            if (gameOverHandled || gameOverState !== null || gameOverOverlayElement) {
+              return;
+            }
 
+            // Lock everything
+            gameOverHandled = true;
+            gameOverState = { at: Date.now(), lost: false, winner: null, reason: 'last_standing' };
+
+            // Inject overlay directly
+            showGameOverOverlayDirect('YOU WON!', 'Last player standing! Congratulations!');
+
+            // Clear player left toast
             const s = store.getState();
             store.setState({
               ui: {
                 ...(s.ui||{}),
-                playerLeftToast: null, // Clear the toast when showing victory
-                gameOver: { at: Date.now(), lost: false, winner: null, server: true, reason: 'last_standing' }
+                playerLeftToast: null
               }
             });
           }, 1500);
@@ -398,6 +471,14 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
       const s = store.getState();
       send(s.ws, { type: 'leave' });
       if (audio.isEnabled()) audio.musicStop();
+      gameOverState = null;
+      gameOverHandled = false;
+      if (gameOverOverlayElement) {
+        if (gameOverOverlayElement.remove) gameOverOverlayElement.remove();
+        gameOverOverlayElement = null;
+      }
+      const orphaned = document.querySelector('.game-over-overlay');
+      if (orphaned) orphaned.remove();
       store.setState({
         ui: { ...(s.ui||{}), gameOver: null, showLeaveConfirm: false },
         prevSnapshot: null,
@@ -419,6 +500,14 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
       const s = store.getState();
       send(s.ws, { type: 'leave' });
       if (audio.isEnabled()) audio.musicStop();
+      gameOverState = null;
+      gameOverHandled = false;
+      if (gameOverOverlayElement) {
+        if (gameOverOverlayElement.remove) gameOverOverlayElement.remove();
+        gameOverOverlayElement = null;
+      }
+      const orphaned = document.querySelector('.game-over-overlay');
+      if (orphaned) orphaned.remove();
       store.setState({
         ui: { ...(s.ui||{}), gameOver: null },
         prevSnapshot: null,
@@ -516,10 +605,8 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
       return h('div', { class:'card' }, 'Waiting for game state...');
     }
 
-    // CRITICAL: Use ui from the same state snapshot to avoid race conditions
+    // UI state for toasts (game over is handled outside virtual DOM)
     const ui = st.ui || {};
-    const go = ui.gameOver || null;
-    const showGameOver = !!go;
 
     // Convert allPlayers object to array for HUD
     const allPlayersArray = st.allPlayers ? Object.values(st.allPlayers) : [];
@@ -549,17 +636,8 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
           h('div', { class:'life-text' }, ui.playerLeftToast.playerName + ' left the game')
         )
       ) : null),
-      // Single overlay host to avoid duplicate overlays; mutually exclusive content inside
-      h('div', { id:'overlay-root' },
-        showGameOver && go ? (function(){
-          const isLastStanding = go.reason === 'last_standing';
-          const title = go.lost===false ? 'YOU WON!' : 'YOU LOST!';
-          const message = go.lost===false ?
-            (isLastStanding ? 'Last player standing! Congratulations!' : 'You are the winner!') :
-            (go.winner ? ('Winner: '+go.winner.nick) : 'You have no lives left!');
-          return GameOverOverlay({ title, message, onRestart: gameHandlers.onRestart });
-        })() : (ui.showLeaveConfirm ? LeaveConfirmOverlay({ onConfirm: gameHandlers.confirmLeave, onCancel: gameHandlers.cancelLeave }) : null)
-      )
+      // Leave confirmation overlay (game over is injected directly into DOM)
+      ui.showLeaveConfirm ? LeaveConfirmOverlay({ onConfirm: gameHandlers.confirmLeave, onCancel: gameHandlers.cancelLeave }) : null
     );
   }
 
@@ -601,13 +679,26 @@ import { createFPSMeter, createAudio, createKeyboard } from './utils.js';
     if (route==='home' || location.hash==="#/"){
       const st = store.getState();
       if (st.ws){ try{ st.ws.close(); }catch{} }
-      // Always clear nickname when at Home so input is empty
       if (st.nick !== ''){ store.setState({ nick: '' }); }
-      // Stop music when leaving game
       if (audio.isEnabled()) audio.musicStop();
+      gameOverState = null;
+      gameOverHandled = false;
+      if (gameOverOverlayElement) {
+        if (gameOverOverlayElement.remove) gameOverOverlayElement.remove();
+        gameOverOverlayElement = null;
+      }
+      const orphaned1 = document.querySelector('.game-over-overlay');
+      if (orphaned1) orphaned1.remove();
     } else if (route==='/lobby'){
-      // Also stop music in lobby
       if (audio.isEnabled()) audio.musicStop();
+      gameOverState = null;
+      gameOverHandled = false;
+      if (gameOverOverlayElement) {
+        if (gameOverOverlayElement.remove) gameOverOverlayElement.remove();
+        gameOverOverlayElement = null;
+      }
+      const orphaned2 = document.querySelector('.game-over-overlay');
+      if (orphaned2) orphaned2.remove();
     }
   });
 
