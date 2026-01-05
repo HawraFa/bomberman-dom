@@ -19,6 +19,24 @@
     window.__SERVER_ORIGIN__ = location.origin;
   </script>
   <!-- App entry as ES module (imports mf.js, utils.js, gameLogic.js, components.js) -->
+  <script>
+    (function(){
+      // Minimal error overlay to surfacing runtime errors during development
+      function showErrorOverlay(msg){
+        var o = document.getElementById('js-error-overlay');
+        if (!o){
+          o = document.createElement('div');
+          o.id = 'js-error-overlay';
+          o.style = 'position:fixed;left:12px;right:12px;top:12px;padding:16px;border-radius:8px;background:#b91c1c;color:white;z-index:99999;font-family:ui-monospace,monospace;white-space:pre-wrap;box-shadow:0 8px 24px rgba(0,0,0,0.6);';
+          document.body.appendChild(o);
+        }
+        o.textContent = String(msg || 'Unknown error');
+        o.style.display = 'block';
+      }
+      window.addEventListener('error', function(e){ try{ const msg = (e && e.message) ? e.message : (e && e.error && e.error.stack) || String(e); const file = e && e.filename ? ('\nFile: ' + e.filename + ':' + e.lineno + ':' + e.colno) : ''; const stack = e && e.error && e.error.stack ? ('\n\nStack:\n' + e.error.stack) : ''; showErrorOverlay(msg + file + stack); }catch(_){} });
+      window.addEventListener('unhandledrejection', function(e){ try{ const r = (e && e.reason) ? e.reason : e; const msg = (r && r.message) ? r.message : String(r); const stack = (r && r.stack) ? ('\n\nStack:\n' + r.stack) : ''; showErrorOverlay(msg + stack); }catch(_){} });
+    })();
+  </script>
   <script type="module" src="game/app.js"></script>
   <!-- Initialize live wallpaper after page scripts load -->
   <script>

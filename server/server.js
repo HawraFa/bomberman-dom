@@ -128,9 +128,9 @@ function computeAliveSessions(){
 }
 
 function updateLobby(t, prevAliveCount, forceBroadcast=false){
-  // Only skip lobby updates if there's an active (not finished) game
-  // Allow updates when game is over so players can return to lobby
-  if (state.game && !state.game.over) return;
+  // Only skip periodic lobby updates if there's an active (not finished) game.
+  // However, honor forceBroadcast so handlers (e.g., player leave) can immediately update the lobby.
+  if (state.game && !state.game.over && !forceBroadcast) return;
   const { aliveCount, readyCount } = computeAliveSessions();
   const prevStatus = state.lobby.status;
   const prevCountdown = state.lobby.countdown;
