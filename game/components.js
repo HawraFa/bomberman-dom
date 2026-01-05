@@ -109,12 +109,17 @@ export function Chat({log, onSend, yourId}){
   );
 }
 
-export function HUD({lives, score, time, fps, powers, powerTimers, powerActive, onLeave, isGhost}){
+export function HUD({lives, score, time, fps, powers, powerTimers, powerActive, onLeave, isGhost, players, yourId}){
   powerTimers = powerTimers || { bombs:0, range:0, speed:0 };
   powerActive = powerActive || { bombs:0, range:0, speed:0 };
   const bombTitle = 'Bombs ' + powers.bombs + (powerActive.bombs ? (' (+' + powerActive.bombs + ')') : '');
   const rangeTitle = 'Range ' + powers.range + (powerActive.range ? (' (+' + powerActive.range + ')') : '');
   const speedTitle = 'Speed ' + powers.speed + (powerActive.speed ? (' (+' + powerActive.speed + ')') : '');
+
+  // Score ranking: sort players by score (descending)
+  const rankedPlayers = players && Array.isArray(players) ?
+    players.slice().sort((a, b) => (b.score || 0) - (a.score || 0)) : [];
+
   return h('div', { class:'hud col' },
     isGhost ? h('div', { class:'row ghost-status' },
       h('div', { class:'ghost-badge' }, '👻 GHOST MODE')
@@ -140,6 +145,23 @@ export function HUD({lives, score, time, fps, powers, powerTimers, powerActive, 
     powerTimers.speed > 0 ? h('div', { class:'row power-timer-row' },
       h('div', { class:'power-timer-left' }, h('span', { class:'power speed small' }), h('div', { class:'power-timer-label' }, 'Speed power up')),
       h('div', { class:'badge power-timer-value' }, Math.ceil(powerTimers.speed/1000) + 's')
+    ) : null,
+    // Score Ranking section - improved design
+    rankedPlayers.length > 0 ? h('div', { class:'score-ranking' },
+      h('div', { class:'ranking-header' }, 'Score Ranking'),
+      h('div', { class:'ranking-list' },
+        ...rankedPlayers.map((p, idx) => {
+          const isYou = yourId && p.id === yourId;
+          const rowClass = 'ranking-row' + (isYou ? ' you' : '') + (idx < 3 ? ' top-3' : '');
+          return h('div', { class: rowClass },
+            h('div', { class:'rank-player' },
+              h('div', { class:'rank-name' }, p.nick || ('P' + p.id)),
+              isYou ? h('span', { class:'you-indicator' }, '(you)') : null
+            ),
+            h('div', { class:'rank-score' }, String(p.score || 0))
+          );
+        })
+      )
     ) : null,
     h('div', { class:'row' },
       Button({label: 'Leave', onclick:onLeave, kind:'danger'})

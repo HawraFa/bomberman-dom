@@ -256,6 +256,7 @@ function startGame(){
         c: pos.c,
         dir: 'down',
         lives: 3,
+        score: 0,
         powers: { bombs:1, range:1, speed:0 },
         // Temporary power-up expirations (timestamps in ms). Each pickup pushes now+25000.
         powerExpires: { bombs: [], range: [], speed: [] },
@@ -533,7 +534,7 @@ function buildSnapshot(){
         }
       }
     }
-    players.push({ id:p.id, nick:p.nick, r:p.r, c:p.c, dir:p.dir, lives:p.lives, powers:p.powers, dead:p.dead, ghost:p.ghost, powerTimers, powerActive });
+    players.push({ id:p.id, nick:p.nick, r:p.r, c:p.c, dir:p.dir, lives:p.lives, score:p.score||0, powers:p.powers, dead:p.dead, ghost:p.ghost, powerTimers, powerActive });
   }
 
   const bombs = [];
@@ -618,6 +619,10 @@ function explodeBomb(g, b){
       if (cell.type === CELL.BLOCK){
         // destroy and maybe drop power-up
         cell.type = CELL.FLOOR;
+        // Award score to bomb owner for destroying a block
+        if (owner) {
+          owner.score += 1;
+        }
         maybeDropPowerUp(g, r, c);
         break; // stop in this direction
       }
