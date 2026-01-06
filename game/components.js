@@ -239,14 +239,13 @@ for (let i = 0; i < playersLen; i++) {
     ));
   }
 
+ // PERFORMANCE: Single element flames - no children to minimize layers
  for (let i = 0; i < flamesLen; i++) {
   const f = flames[i];
   overlays.push(h('div', {
     class:'flame',
     style:`transform:translate(calc(var(--tile) * ${f.c}), calc(var(--tile) * ${f.r}));width:var(--tile);height:var(--tile)`
-  },
-    h('div', { class:'flame-core' })
-  ));
+  }));
 }
 
   const powerupsLen = powerups.length;

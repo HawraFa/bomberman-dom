@@ -540,56 +540,26 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
   .bomb .wrap{ animation: none; }
   .bomb::before{ display:none; }
 }
-/* Flame - OPTIMIZED: Reduced from 5+ layers to 2 layers */
-/* Flame - ULTRA SIMPLIFIED: 1 layer per flame */
+/* PERFORMANCE: Static flame - NO animation to minimize compositing layers */
 .flame{
   position:absolute;
   z-index:8;
   pointer-events:none;
-  width:var(--tile);
-  height:var(--tile);
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  /* Only one layer */
-  transform: translateZ(0);
-}
-
-/* Single element, no pseudo-elements */
-.flame .flame-core{
-  width:58%;
-  height:58%;
-  background: radial-gradient(circle at 50% 30%, 
-    #fff6d1 0%, 
-    #ffd166 20%, 
-    #fb923c 45%, 
+  /* Positioned by inline transform, size adjusted to center flame visually */
+  width:calc(var(--tile) * 0.6);
+  height:calc(var(--tile) * 0.6);
+  left:calc(var(--tile) * 0.2);
+  top:calc(var(--tile) * 0.2);
+  background: radial-gradient(circle at 50% 30%,
+    #fff6d1 0%,
+    #ffd166 20%,
+    #fb923c 45%,
     #ef4444 70%
   );
   border-radius: 50%;
-  /* Simple, minimal animation */
-  animation: flame-pulse 400ms infinite alternate;
-  /* Simple shadow for glow */
   box-shadow: 0 0 15px rgba(255,125,40,0.5);
-}
-
-/* Remove all other flame-related elements and animations */
-@keyframes flame-pulse{
-  0%{ 
-    transform: scale(0.9);
-    opacity: 0.8;
-  }
-  100%{ 
-    transform: scale(1.1);
-    opacity: 1;
-  }
-}
-
-/* Remove reduced motion media query for flames since it's already minimal */
-@media (prefers-reduced-motion: reduce){
-  .flame .flame-core{
-    animation: none;
-    opacity: 0.9;
-  }
+  opacity: 0.95;
+  /* NO animation - absolute minimal layers */
 }
 /* Power-up pickups */
 .powerup{ position:absolute; z-index:6; pointer-events:none; }
