@@ -183,29 +183,44 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
 
   // PERFORMANCE: Use for loops instead of filter+forEach to reduce GC pressure
   const playersLen = players.length;
-  for (let i = 0; i < playersLen; i++) {
-    const p = players[i];
-    // Skip dead players UNLESS they are ghosts (ghosts can still move and be seen)
-    if (p.dead && !p.ghost) continue;
+// Inside the Grid function, within the players loop:
+for (let i = 0; i < playersLen; i++) {
+  const p = players[i];
+  // Skip dead players UNLESS they are ghosts (ghosts can still move and be seen)
+  if (p.dead && !p.ghost) continue;
 
-    // Player body
-    const moving = !(Number.isInteger(p.r) && Number.isInteger(p.c));
-    const pr = Math.round(p.r), pc = Math.round(p.c);
-    const onFlame = flameSet.has(`${pr},${pc}`);
-    const dirCls = p.dir ? (' dir-'+p.dir) : '';
-    const species = ['species-crystal','species-jelly','species-cyber','species-ancient'][((p.id-1)%4+4)%4];
-    const ghostCls = p.ghost ? ' ghost' : '';
-    const cls = 'player '+species+' p'+p.id + dirCls + (moving ? ' moving' : '') + (onFlame ? ' hurt' : '') + ghostCls;
-    // Use string for style to enable efficient comparison in virtual DOM
-    const playerStyle = `transform:translate(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r}))`;
-    overlays.push(h('div', { class: cls, style: playerStyle }));
-    // Player name label
-    const label = (typeof p.nick === 'string' && p.nick) ? p.nick : ('P'+p.id);
-    const ghostLabel = p.ghost ? ' 👻' : '';
-    const nameStyle = `transform:translate(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r} - var(--tile) * 0.3))`;
-    overlays.push(h('div', { class:'name p'+p.id, style: nameStyle }, label + ghostLabel));
-  }
+  // Player body
+  const moving = !(Number.isInteger(p.r) && Number.isInteger(p.c));
+  const pr = Math.round(p.r), pc = Math.round(p.c);
+  const onFlame = flameSet.has(`${pr},${pc}`);
+  const dirCls = p.dir ? (' dir-'+p.dir) : '';
+  const species = ['species-crystal','species-jelly','species-cyber','species-ancient'][((p.id-1)%4+4)%4];
+  const ghostCls = p.ghost ? ' ghost' : '';
+  const cls = 'player '+species+' p'+p.id + dirCls + (moving ? ' moving' : '') + (onFlame ? ' hurt' : '') + ghostCls;
+  // Use string for style to enable efficient comparison in virtual DOM
+  const playerStyle = `transform:translate(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r}))`;
 
+  // Create the player element
+  const playerElement = h('div', { class: cls, style: playerStyle });
+
+  // Get the player's name
+  const label = (typeof p.nick === 'string' && p.nick) ? p.nick : ('P'+p.id);
+  const ghostLabel = p.ghost ? ' 👻' : '';
+
+  // Create the name label element
+  // IMPORTANT: Position this relative to the player element, not the grid
+  const nameLabel = h('div', {
+    class: 'name p' + p.id,
+    // Use position: absolute relative to the player element itself
+    style: `position: absolute; top: -30px; left: 50%; transform: translateX(-50%);`
+  }, label + ghostLabel);
+
+  // Append the name label as a child of the player element
+  playerElement.children.push(nameLabel);
+
+  // Add the combined player+name element to overlays
+  overlays.push(playerElement);
+}
   // PERFORMANCE: Pre-allocate array size hint
   const bombsLen = bombs.length;
   for (let i = 0; i < bombsLen; i++) {
@@ -224,17 +239,15 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
     ));
   }
 
-  for (let i = 0; i < flamesLen; i++) {
-    const f = flames[i];
-    overlays.push(h('div', {
-      class:'flame',
-      style:`transform:translate(calc(var(--tile) * ${f.c}), calc(var(--tile) * ${f.r}));width:var(--tile);height:var(--tile)`
-    },
-      h('div', { class:'flame-glow' }),
-      h('div', { class:'flame-core' }),
-      h('div', { class:'flame-sparks' })
-    ));
-  }
+ for (let i = 0; i < flamesLen; i++) {
+  const f = flames[i];
+  overlays.push(h('div', {
+    class:'flame',
+    style:`transform:translate(calc(var(--tile) * ${f.c}), calc(var(--tile) * ${f.r}));width:var(--tile);height:var(--tile)`
+  },
+    h('div', { class:'flame-core' })
+  ));
+}
 
   const powerupsLen = powerups.length;
   for (let i = 0; i < powerupsLen; i++) {
