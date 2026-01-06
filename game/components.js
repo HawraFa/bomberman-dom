@@ -198,7 +198,7 @@ for (let i = 0; i < playersLen; i++) {
   const ghostCls = p.ghost ? ' ghost' : '';
   const cls = 'player '+species+' p'+p.id + dirCls + (moving ? ' moving' : '') + (onFlame ? ' hurt' : '') + ghostCls;
   // Use string for style to enable efficient comparison in virtual DOM
-  const playerStyle = `transform:translate(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r}))`;
+  const playerStyle = `transform:translate3d(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r}), 0)`;
 
   // Create the player element
   const playerElement = h('div', { class: cls, style: playerStyle });

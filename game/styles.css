@@ -43,7 +43,7 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 /* Space grid wrapper with faint nebula glow */
 .grid{
   display:grid; grid-template-columns: repeat(var(--cols), var(--tile)); grid-template-rows: repeat(var(--rows), var(--tile)); gap:0;
-  position:relative; isolation: isolate;
+  position:relative; 
   background:
     radial-gradient(120% 90% at 20% 10%, rgba(6,8,20,0.0), rgba(6,8,20,0.65)),
     radial-gradient(120% 90% at 80% 80%, rgba(14,23,50,0.0), rgba(14,23,50,0.55));
@@ -925,6 +925,60 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
   color: #d1fae5;
 }
 
+/* ====== PAINT OPTIMIZATION - ADD AT END OF FILE ====== */
+
+/* Game wrap - contain paint */
+.game-wrap{ 
+  contain: layout style paint;
+}
+
+/* Grid - remove isolation and contain paint */
+.grid{
+  /* Remove: isolation: isolate; */
+  contain: layout style paint;
+  transform: translateZ(0);
+  will-change: transform;
+}
+
+/* Cells - contain paint */
+.cell{ 
+  contain: layout style paint;
+}
+
+/* Players - contain paint and GPU acceleration */
+.player{
+  transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+/* Overlay elements - contain paint */
+.flame,
+.bomb,
+.powerup,
+.name {
+  contain: layout style paint;
+  transform: translateZ(0);
+}
+
+/* Card - contain paint */
+.card{ 
+  contain: layout style paint;
+}
+
+/* App - contain paint */
+#app{ 
+  contain: layout style paint;
+}
+
+/* Also add for the HUD and other UI elements to prevent repaints */
+.hud,
+.chat-log,
+.paused-content,
+.game-over-content {
+  contain: layout style paint;
+}
+
 /* Responsive board scaling to fit various screen sizes */
 /* Tile adapts so grid + HUD fit within the card without overflow */
 @media (max-width: 1600px){
@@ -938,6 +992,3 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
   /* Keep tiles readable but prevent overflow */
   :root{ --tile: calc(min((100vw - (var(--cardPad)*2)) / 13, (100vh - (var(--cardPad)*2) - 300px) / 11)); }
 }
-
-
-
