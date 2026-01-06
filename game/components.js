@@ -198,14 +198,7 @@ export function Grid({rows, cols, cells, players, bombs, flames, powerups=[]}){
     const cls = 'player '+species+' p'+p.id + dirCls + (moving ? ' moving' : '') + (onFlame ? ' hurt' : '') + ghostCls;
     // Use string for style to enable efficient comparison in virtual DOM
     const playerStyle = `transform:translate(calc(var(--tile) * ${p.c}), calc(var(--tile) * ${p.r}))`;
-    overlays.push(h('div', { class: cls, style: playerStyle },
-      // bioluminescent aura
-      h('div', { class:'aura' }),
-      // legs overlay for walking animation
-      h('div', { class:'legs' }),
-      // eyes overlay for visible eyes and blinking
-      h('div', { class:'eyes' })
-    ));
+    overlays.push(h('div', { class: cls, style: playerStyle }));
     // Player name label
     const label = (typeof p.nick === 'string' && p.nick) ? p.nick : ('P'+p.id);
     const ghostLabel = p.ghost ? ' 👻' : '';
