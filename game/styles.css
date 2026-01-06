@@ -12,12 +12,6 @@ html{
   -ms-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
-/* Bioluminescent aura - DISABLED (no aura around character) */
-.player .aura{ display: none; }
-.player .aura::before,
-.player .aura::after{ display: none; }
-@keyframes aura-pulse{ 0%,100%{ opacity:.6; transform: scale(0.98); } 50%{ opacity:.9; transform: scale(1.04); } }
-@keyframes aura-spin{ from{ transform: rotate(0deg); } to{ transform: rotate(360deg); } }
 *{ box-sizing: border-box; }
 html, body{ height:100%; overflow:hidden; }
 body{ margin:0; font-family: system-ui, Segoe UI, Roboto, Arial, sans-serif; background: var(--bg); color:var(--fg); }
@@ -147,40 +141,25 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 .grid .cell.block:nth-of-type(3n){ }
 .grid .cell.block:nth-of-type(5n){ }
 @keyframes stars-twinkle{ from{ filter: brightness(1) saturate(1); } to{ filter: brightness(1.15) saturate(1.05); } }
-/* Player sprite */
 .player{
-  /* Game-like sprite built with layered gradients */
-  /* Position slightly inset so it sits centered within a tile */
   width: calc(var(--tile) * 0.90);
   height: calc(var(--tile) * 1.05);
   left: calc(var(--tile) * 0.05);
   top: calc(var(--tile) * -0.05);
   border-radius: 10px;
   position: absolute;
-  transition: transform 0.04s linear; /* used by JS to move between tiles */
-  will-change: transform;             /* keep movement smooth */
+  transition: transform 0.04s linear;
   z-index: 10;
   image-rendering: pixelated;
-  /* Alien palette (used by ::after) - Enhanced vibrant colors */
   --skin: #00ff88;
   --skin-light: #88ffcc;
-  --accent: #00ffff;   /* suit accent */
+  --accent: #00ffff;
   --accent-light: #88ffff;
-  --suit: #0088ff;     /* torso plate */
+  --suit: #0088ff;
   --suit-shadow:#0066cc;
   --eye:#ff00ff;
   --eye-gloss:#ffffff;
-  --glow: #00ff88;     /* outer glow color */
-}
-.player::before{
-  /* Shadow removed - no shadow under character */
-  display: none;
-}
-/* Visual sprite lives in ::after so we can animate without affecting container transform */
-.player::after{
-  content:"";
-  position:absolute; inset:0; border-radius: 10px;
-  z-index: 1; /* keep body above legs */
+  --glow: #00ff88;
   background:
     /* Antennae stalks - enhanced with glow */
     linear-gradient(180deg, var(--skin) 0 0) 38% 4%/4% 24% no-repeat,
@@ -239,106 +218,32 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
     /* Foot highlights */
     radial-gradient(20% 12% at 36% 92%, color-mix(in srgb, var(--accent-light) 70%, transparent) 60%, transparent 61%),
     radial-gradient(20% 12% at 64% 92%, color-mix(in srgb, var(--accent-light) 70%, transparent) 60%, transparent 61%);
-  box-shadow:
+  --player-box-shadow:
     0 2px 0 rgba(0,0,0,0.35),
     0 8px 14px rgba(0,0,0,0.40),
     inset 0 0 12px color-mix(in srgb, var(--glow) 25%, transparent),
     inset 0 -4px 8px color-mix(in srgb, var(--suit-shadow) 30%, transparent);
-  animation: idle-bounce 0.9s ease-in-out infinite alternate;
+  box-shadow: var(--player-box-shadow);
+  animation: none;
   backface-visibility: hidden;
   filter: brightness(1.4) saturate(1.5) contrast(1.15);
   border: 2px solid color-mix(in srgb, var(--glow) 50%, transparent);
   outline: 1px solid color-mix(in srgb, var(--glow) 20%, transparent);
   outline-offset: -3px;
 }
-/* Add gentle alien wobble on top of idle bounce - DISABLED for performance */
-.player::after{ animation-name: idle-bounce; animation-duration: 0.9s; animation-timing-function: ease-in-out; animation-iteration-count: infinite; animation-direction: alternate; }
-/* PERFORMANCE: Disable secondary animations when moving to save FPS */
-.player.moving::after{ animation-name: none; animation: none; }
-@keyframes alien-wobble{ from{ transform: translateY(-1px) rotate(-1.2deg); } to{ transform: translateY(1px) rotate(1.2deg); } }
-/* Eyes overlay (rendered above body, below name label) */
-.player{ --eyeX1: 44%; --eyeX2: 56%; --eyeY: 26%; }
-.player .eyes{
-  position:absolute; inset:0; z-index: 2; pointer-events:none; transform-origin: 50% 20%;
-  /* Draw sclera and pupils as layered gradients so they can be shifted via CSS vars */
-  background:
-    /* Left eye sclera - bigger and more vibrant */
-    radial-gradient(16% 14% at var(--eyeX1) var(--eyeY), #ffffff 60%, transparent 61%),
-    /* Right eye sclera - bigger and more vibrant */
-    radial-gradient(16% 14% at var(--eyeX2) var(--eyeY), #ffffff 60%, transparent 61%),
-    /* Left pupil - glowing center with alien color */
-    radial-gradient(8% 6% at calc(var(--eyeX1) + 0%) var(--eyeY), var(--eye) 65%, transparent 66%),
-    /* Right pupil - glowing center with alien color */
-    radial-gradient(8% 6% at calc(var(--eyeX2) + 0%) var(--eyeY), var(--eye) 65%, transparent 66%),
-    /* Alien eye glow rings */
-    radial-gradient(18% 16% at var(--eyeX1) var(--eyeY), color-mix(in srgb, var(--glow) 40%, transparent) 50%, transparent 51%),
-    radial-gradient(18% 16% at var(--eyeX2) var(--eyeY), color-mix(in srgb, var(--glow) 40%, transparent) 50%, transparent 51%);
-  animation: blink 5s ease-in-out infinite;
-  will-change: transform;
-  backface-visibility: hidden;
-  box-shadow: 
-    inset 0 0 6px color-mix(in srgb, var(--glow) 30%, transparent);
-}
-/* Directional gaze: shift eye centers a bit */
-.player.dir-left{ --eyeX1: 42%; --eyeX2: 54%; }
-.player.dir-right{ --eyeX1: 46%; --eyeX2: 58%; }
-.player.dir-up{ --eyeY: 24%; }
-.player.dir-down{ --eyeY: 28%; }
-@keyframes blink{
-  0%, 5%, 100% { transform: scaleY(1); }
-  3% { transform: scaleY(0.15); }
-  60% { transform: scaleY(1); }
-  62% { transform: scaleY(0.12); }
-  64% { transform: scaleY(1); }
-}
-/* Legs (rendered as children under body) */
-.player .legs{ position:absolute; inset:0; z-index: 0; pointer-events:none; }
-.player .legs::before,
-.player .legs::after{
-  content:""; position:absolute; bottom: 2%; width: 18%; height: 26%;
-  background: linear-gradient(180deg, #0f172a, #0b1220);
-  border-radius: 40% 40% 30% 30% / 38% 38% 16% 16%;
-  box-shadow: inset 0 2px 2px rgba(255,255,255,0.05), 0 2px 0 rgba(0,0,0,0.35);
-  transform-origin: 50% 6%;
-}
-/* Default placement (facing down) */
-.player .legs::before{ left: 26%; }
-.player .legs::after{ right: 26%; }
-/* Walk cycle */
-@keyframes leg-swing{ from{ transform: rotate(-16deg); } to{ transform: rotate(16deg); } }
-.player.moving .legs::before{ animation: leg-swing .35s ease-in-out infinite alternate; }
-.player.moving .legs::after{ animation: leg-swing .35s ease-in-out infinite alternate-reverse; }
-/* Directional leg placement tweaks */
-.player.dir-left .legs::before{ left: 24%; }
-.player.dir-left .legs::after{ right: 30%; }
-.player.dir-right .legs::before{ left: 30%; }
-.player.dir-right .legs::after{ right: 24%; }
-.player.dir-up .legs::before,
-.player.dir-up .legs::after{ height: 22%; bottom: 4%; }
-.player.dir-down .legs::before,
-.player.dir-down .legs::after{ height: 28%; bottom: 1.5%; }
-/* Faster bounce while moving */
-.player.moving::after{ animation-duration: 0.55s; }
-/* Subtle motion trail while moving - no outer glow */
-.player.moving::after{
+/* Player state tweaks */
+.player.moving{
   filter: brightness(1.4) saturate(1.5) contrast(1.15);
 }
-/* Hurt feedback: simplified flash for performance */
-.player.hurt::after{
-  animation: idle-bounce 0.9s ease-in-out infinite alternate, hurt-flash 0.15s linear 0s 6;
-  box-shadow: 0 0 8px 3px rgba(239,68,68,0.45);
-}
-@keyframes hurt-flash{
-  /* Simplified to opacity-only for performance - no transform conflicts with idle-bounce */
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.75; }
+.player.hurt{
+  box-shadow: var(--player-box-shadow), 0 0 8px 3px rgba(239,68,68,0.45);
 }
 /* Distinct alien designs per player */
 /* P1: Classic Martian (base already fits) - slightly rounder head */
-.player.p1::after{ border-radius: 12px; }
+.player.p1{ border-radius: 12px; }
 
 /* P2: Cyclops (single large eye, one antenna) */
-.player.p2::after{
+.player.p2{
   border-radius: 14px 14px 10px 10px;
   background:
     /* Single antenna stalk */
@@ -363,7 +268,7 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 }
 
 /* P3: Insectoid (compound eyes, mandibles, twin antennae wider) */
-.player.p3::after{
+.player.p3{
   border-radius: 10px 10px 12px 12px;
   background:
     /* Twin antennae (wider) */
@@ -392,7 +297,7 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 }
 
 /* P4: Reptilian (head ridges, slit eyes) */
-.player.p4::after{
+.player.p4{
   border-radius: 8px 8px 12px 12px;
   background:
     /* Head ridges */
@@ -533,7 +438,6 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 }
 .bomb{
   position:absolute; z-index:9; width: var(--tile); height: var(--tile);
-  will-change: transform;
   /* Theming hooks */
   --bomb-base: #0b1220;            /* body base */
   --bomb-primary: #0ea5e9;         /* subtle tint/glow */
@@ -550,7 +454,6 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
   transform-origin: 50% 60%;
   /* PERFORMANCE: Reduced to single animation */
   animation: bomb-bob 1.2s ease-in-out infinite alternate;
-  will-change: transform;
   backface-visibility: hidden;
 }
 .bomb .wrap::after{
@@ -640,7 +543,6 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
 .flame{
   position:absolute;
   z-index:8;
-  will-change: transform, opacity;
   pointer-events:none;
   width:var(--tile);
   height:var(--tile);
@@ -668,7 +570,6 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
   animation: flame-flicker 320ms infinite ease-in-out;
   box-shadow: 0 2px 6px rgba(239,68,68,0.28);
   backface-visibility: hidden;
-  will-change: transform;
 }
 .flame .flame-sparks{
   position:absolute;
@@ -709,7 +610,7 @@ button:disabled{ opacity:.6; cursor:not-allowed; }
   100%{ transform: translate(-50%,-150%) scale(0); opacity:0; }
 }
 /* Power-up pickups */
-.powerup{ position:absolute; z-index:6; pointer-events:none; will-change: transform; }
+.powerup{ position:absolute; z-index:6; pointer-events:none; }
 .powerup .icon{
   position:absolute; inset:0; margin:auto; width: calc(var(--tile) * 0.56); height: calc(var(--tile) * 0.56);
   left: calc((var(--tile) - (var(--tile) * 0.56)) / 2);
