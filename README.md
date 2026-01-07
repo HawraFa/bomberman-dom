@@ -52,7 +52,18 @@ A Bomberman-like DOM-only game using a custom mini framework (virtual DOM, route
     - `optimizations.css` — Paint optimization
     - `responsive.css` — Responsive tile sizing
 - `server/` — Node.js server
-  - `server.js` — Static hosting + WebSocket lobby/chat/game
+  - `server.js` — Main server bootstrap
+  - `gameState.js` — Game state and constants
+  - `lobbyLogic.js` — Lobby phases and timers
+  - `gridUtils.js` — Grid generation and collision
+  - `gameLoop.js` — Game tick logic
+  - `bombLogic.js` — Bomb explosions and powerups
+  - `snapshotBuilder.js` — Snapshot building and broadcasting
+  - `wsHandlers.js` — WebSocket handlers
+  - `ghostLogic.js` — Ghost mechanics
+  - `config.js` — Server configuration
+  - `httpStart.js` — HTTP server startup
+  - `liveReload.js` — Live reload setup
 - `package.json` — Dependencies and scripts
 
 ## Requirements
