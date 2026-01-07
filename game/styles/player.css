@@ -1,0 +1,296 @@
+/* Player sprites and variations */
+.player{
+  width: calc(var(--tile) * 0.90);
+  height: calc(var(--tile) * 1.05);
+  left: calc(var(--tile) * 0.05);
+  top: calc(var(--tile) * -0.05);
+  border-radius: 10px;
+  position: absolute;
+  transition: transform 0.04s linear;
+  z-index: 10;
+  image-rendering: pixelated;
+  --skin: #00ff88;
+  --skin-light: #88ffcc;
+  --accent: #00ffff;
+  --accent-light: #88ffff;
+  --suit: #0088ff;
+  --suit-shadow:#0066cc;
+  --eye:#ff00ff;
+  --eye-gloss:#ffffff;
+  --glow: #00ff88;
+  background:
+    
+    linear-gradient(180deg, var(--skin) 0 0) 38% 4%/4% 24% no-repeat,
+    linear-gradient(180deg, var(--skin) 0 0) 62% 4%/4% 24% no-repeat,
+    
+    radial-gradient(ellipse 8% 12% at 38% 8%, color-mix(in srgb, var(--glow) 60%, transparent) 50%, transparent 51%),
+    radial-gradient(ellipse 8% 12% at 62% 8%, color-mix(in srgb, var(--glow) 60%, transparent) 50%, transparent 51%),
+    
+    radial-gradient(circle at 38% 3%, var(--accent-light) 0 4%, var(--accent) 4.1% 8%, transparent 8.5%),
+    radial-gradient(circle at 62% 3%, var(--accent-light) 0 4%, var(--accent) 4.1% 8%, transparent 8.5%),
+    radial-gradient(circle at 38% 3%, color-mix(in srgb, var(--glow) 70%, transparent) 0 6%, transparent 6.5%),
+    radial-gradient(circle at 62% 3%, color-mix(in srgb, var(--glow) 70%, transparent) 0 6%, transparent 6.5%),
+    
+    radial-gradient(88% 55% at 50% 20%, var(--skin) 32%, var(--skin-light) 33% 72%, transparent 73%),
+    
+    repeating-linear-gradient(45deg, transparent 0 2px, color-mix(in srgb, var(--skin-light) 20%, transparent) 2px 4px) 50% 20%/88% 55% no-repeat,
+    
+    radial-gradient(ellipse 50% 30% at 50% 15%, rgba(255,255,255,0.15) 0 40%, transparent 41%),
+    
+    radial-gradient(46% 32% at 37% 28%, var(--eye) 50%, transparent 51%),
+    radial-gradient(46% 32% at 63% 28%, var(--eye) 50%, transparent 51%),
+    
+    radial-gradient(50% 35% at 37% 28%, color-mix(in srgb, var(--glow) 25%, transparent) 60%, transparent 61%),
+    radial-gradient(50% 35% at 63% 28%, color-mix(in srgb, var(--glow) 25%, transparent) 60%, transparent 61%),
+    
+    radial-gradient(22% 18% at 37% 28%, color-mix(in srgb, var(--eye) 70%, var(--glow) 30%) 55%, transparent 56%),
+    radial-gradient(22% 18% at 63% 28%, color-mix(in srgb, var(--eye) 70%, var(--glow) 30%) 55%, transparent 56%),
+    
+    radial-gradient(18% 14% at 34% 25%, var(--eye-gloss) 45%, transparent 46%),
+    radial-gradient(18% 14% at 60% 25%, var(--eye-gloss) 45%, transparent 46%),
+    
+    radial-gradient(6% 5% at 36% 24%, rgba(255,255,255,0.9) 60%, transparent 61%),
+    radial-gradient(6% 5% at 62% 24%, rgba(255,255,255,0.9) 60%, transparent 61%),
+    
+    radial-gradient(48% 14% at 50% 38%, #0f172a 50%, transparent 51%),
+    radial-gradient(38% 8% at 50% 40%, color-mix(in srgb, var(--skin) 40%, transparent) 45%, transparent 46%),
+    
+    radial-gradient(30% 4% at 50% 42%, rgba(0,0,0,0.3) 50%, transparent 51%),
+    
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 66%/54% 48% no-repeat,
+    
+    repeating-linear-gradient(90deg, transparent 0 3px, color-mix(in srgb, var(--suit-shadow) 50%, transparent) 3px 6px) 50% 66%/54% 48% no-repeat,
+    
+    linear-gradient(180deg, color-mix(in srgb, var(--suit) 80%, rgba(255,255,255,0.1)) 0%, transparent 30%) 50% 66%/20% 48% no-repeat,
+    
+    radial-gradient(34% 18% at 24% 64%, var(--skin) 52%, var(--skin-light) 82%, transparent 83%),
+    radial-gradient(34% 18% at 76% 64%, var(--skin) 52%, var(--skin-light) 82%, transparent 83%),
+    
+    radial-gradient(20% 10% at 24% 58%, color-mix(in srgb, var(--skin-light) 60%, transparent) 55%, transparent 56%),
+    radial-gradient(20% 10% at 76% 58%, color-mix(in srgb, var(--skin-light) 60%, transparent) 55%, transparent 56%),
+    radial-gradient(16% 8% at 24% 70%, color-mix(in srgb, var(--skin-light) 50%, transparent) 60%, transparent 61%),
+    radial-gradient(16% 8% at 76% 70%, color-mix(in srgb, var(--skin-light) 50%, transparent) 60%, transparent 61%),
+    
+    radial-gradient(34% 20% at 36% 96%, var(--accent) 56%, var(--accent-light) 82%, transparent 83%),
+    radial-gradient(34% 20% at 64% 96%, var(--accent) 56%, var(--accent-light) 82%, transparent 83%),
+    
+    radial-gradient(20% 12% at 36% 92%, color-mix(in srgb, var(--accent-light) 70%, transparent) 60%, transparent 61%),
+    radial-gradient(20% 12% at 64% 92%, color-mix(in srgb, var(--accent-light) 70%, transparent) 60%, transparent 61%);
+  --player-box-shadow:
+    0 2px 0 rgba(0,0,0,0.35),
+    0 8px 14px rgba(0,0,0,0.40),
+    inset 0 0 12px color-mix(in srgb, var(--glow) 25%, transparent),
+    inset 0 -4px 8px color-mix(in srgb, var(--suit-shadow) 30%, transparent);
+  box-shadow: var(--player-box-shadow);
+  animation: none;
+  backface-visibility: hidden;
+  filter: brightness(1.4) saturate(1.5) contrast(1.15);
+  border: 2px solid color-mix(in srgb, var(--glow) 50%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--glow) 20%, transparent);
+  outline-offset: -3px;
+}
+
+.player.moving{
+  filter: brightness(1.4) saturate(1.5) contrast(1.15);
+}
+.player.hurt{
+  box-shadow: var(--player-box-shadow), 0 0 8px 3px rgba(239,68,68,0.45);
+}
+
+
+.player.p1{ border-radius: 12px; }
+
+
+.player.p2{
+  border-radius: 14px 14px 10px 10px;
+  background:
+    
+    linear-gradient(180deg, var(--skin) 0 0) 50% 4%/3% 18% no-repeat,
+    
+    radial-gradient(circle at 50% 3%, var(--accent-light) 0 2.4%, var(--accent) 2.5% 5%, transparent 5.2%),
+    
+    radial-gradient(86% 52% at 50% 18%, var(--skin) 42%, var(--skin-light) 43% 60%, transparent 61%),
+    
+    radial-gradient(40% 30% at 50% 28%, var(--eye) 55%, transparent 56%),
+    radial-gradient(12% 8% at 48% 25%, var(--eye-gloss) 35%, transparent 36%),
+    
+    radial-gradient(42% 8% at 50% 40%, #0f172a 50%, transparent 51%),
+    
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 68%/52% 44% no-repeat,
+    
+    radial-gradient(26% 12% at 24% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(26% 12% at 76% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    
+    radial-gradient(26% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(26% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+}
+
+
+.player.p3{
+  border-radius: 10px 10px 12px 12px;
+  background:
+    
+    linear-gradient(180deg, var(--skin) 0 0) 34% 4%/3% 18% no-repeat,
+    linear-gradient(180deg, var(--skin) 0 0) 66% 4%/3% 18% no-repeat,
+    radial-gradient(circle at 34% 3%, var(--accent-light) 0 2.2%, var(--accent) 2.3% 4.6%, transparent 4.8%),
+    radial-gradient(circle at 66% 3%, var(--accent-light) 0 2.2%, var(--accent) 2.3% 4.6%, transparent 4.8%),
+    
+    radial-gradient(88% 50% at 50% 18%, var(--skin) 42%, var(--skin-light) 43% 60%, transparent 61%),
+    
+    radial-gradient(10% 8% at 40% 26%, var(--eye) 60%, transparent 61%),
+    radial-gradient(10% 8% at 45% 30%, var(--eye) 60%, transparent 61%),
+    radial-gradient(10% 8% at 60% 26%, var(--eye) 60%, transparent 61%),
+    radial-gradient(10% 8% at 55% 30%, var(--eye) 60%, transparent 61%),
+    
+    radial-gradient(16% 8% at 44% 38%, #0f172a 60%, transparent 61%),
+    radial-gradient(16% 8% at 56% 38%, #0f172a 60%, transparent 61%),
+    
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 68%/52% 44% no-repeat,
+    
+    radial-gradient(26% 12% at 24% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(26% 12% at 76% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    
+    radial-gradient(26% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(26% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+}
+
+
+.player.p4{
+  border-radius: 8px 8px 12px 12px;
+  background:
+    
+    linear-gradient(180deg, var(--accent) 0 0) 50% 8%/40% 2% no-repeat,
+    linear-gradient(180deg, var(--accent) 0 0) 50% 10%/46% 2% no-repeat,
+    linear-gradient(180deg, var(--accent) 0 0) 50% 12%/52% 2% no-repeat,
+    
+    radial-gradient(86% 50% at 50% 18%, var(--skin) 42%, var(--skin-light) 43% 60%, transparent 61%),
+    
+    linear-gradient( var(--eye) 0 0) 42% 28%/10% 3% no-repeat,
+    linear-gradient( var(--eye) 0 0) 58% 28%/10% 3% no-repeat,
+    radial-gradient(8% 6% at 42% 28%, var(--eye-gloss) 40%, transparent 41%),
+    radial-gradient(8% 6% at 58% 28%, var(--eye-gloss) 40%, transparent 41%),
+    
+    linear-gradient( var(--eye) 0 0) 50% 38%/24% 2% no-repeat,
+    
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 68%/52% 44% no-repeat,
+    
+    radial-gradient(26% 12% at 24% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(26% 12% at 76% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    
+    radial-gradient(26% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(26% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+}
+@keyframes idle-bounce{
+  from{ transform: translateY(0px); }
+  to{ transform: translateY(0.5px); }
+}
+
+.player.p1{ --skin:#00ff88; --skin-light:#88ffcc; --accent:#00ffff; --accent-light:#88ffff; --eye:#ff00ff; --glow:#00ff88; --glow-rgb:0,255,136; }
+.player.p2{ --skin:#ff00ff; --skin-light:#ff88ff; --accent:#00ff88; --accent-light:#88ffcc; --eye:#00ffff; --glow:#ff00ff; --glow-rgb:255,0,255; }
+.player.p3{ --skin:#ffaa00; --skin-light:#ffdd88; --accent:#00ffff; --accent-light:#88ffff; --eye:#ff00ff; --glow:#ffaa00; --glow-rgb:255,170,0; }
+.player.p4{ --skin:#00ffaa; --skin-light:#88ffdd; --accent:#ff0088; --accent-light:#ff88cc; --eye:#00ffff; --glow:#00ffaa; --glow-rgb:0,255,170; }
+
+.player.species-crystal{
+  --skin:#67e8f9; --skin-light:#cffafe; --accent:#a78bfa; --accent-light:#ddd6fe; --suit:#22c55e; --suit-shadow:#16a34a; --glow:#67e8f9; --glow-rgb:103,232,249;
+}
+.player.species-crystal::after{
+  border-radius: 8px;
+  background:
+    
+    linear-gradient(180deg, #a78bfa 0 0) 36% 2%/6% 18% no-repeat,
+    linear-gradient(180deg, #a78bfa 0 0) 64% 2%/6% 18% no-repeat,
+    radial-gradient(80% 48% at 50% 20%, var(--skin) 40%, var(--skin-light) 41% 60%, transparent 61%),
+    
+    linear-gradient(120deg, rgba(255,255,255,0.35) 0 20%, transparent 21%) 30% 20%/14% 20% no-repeat,
+    linear-gradient(60deg, rgba(255,255,255,0.28) 0 20%, transparent 21%) 70% 22%/14% 20% no-repeat,
+    
+    radial-gradient(34% 20% at 37% 28%, var(--eye) 60%, transparent 61%),
+    radial-gradient(34% 20% at 63% 28%, var(--eye) 60%, transparent 61%),
+    
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 66%/50% 44% no-repeat,
+    
+    radial-gradient(26% 12% at 24% 64%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(26% 12% at 76% 64%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    
+    radial-gradient(26% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(26% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+}
+
+.player.species-jelly{
+  --skin:#22d3ee; --skin-light:#a5f3fc; --accent:#f472b6; --accent-light:#fbcfe8; --suit:#0ea5e9; --suit-shadow:#0284c7; --glow:#22d3ee; --glow-rgb:34,211,238;
+}
+.player.species-jelly::after{
+  border-radius: 20px 20px 14px 14px;
+  background:
+    
+    radial-gradient(40% 10% at 40% 8%, var(--skin-light) 60%, transparent 61%),
+    radial-gradient(40% 10% at 60% 8%, var(--skin-light) 60%, transparent 61%),
+    radial-gradient(86% 52% at 50% 18%, var(--skin) 42%, var(--skin-light) 43% 60%, transparent 61%),
+    
+    radial-gradient(32% 18% at 37% 28%, var(--eye) 60%, transparent 61%),
+    radial-gradient(32% 18% at 63% 28%, var(--eye) 60%, transparent 61%),
+    
+    radial-gradient(38% 8% at 50% 40%, #0f172a 50%, transparent 51%),
+    
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 66%/50% 44% no-repeat,
+    
+    radial-gradient(24% 12% at 24% 64%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(24% 12% at 76% 64%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    
+    radial-gradient(24% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(24% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+}
+
+.player.species-cyber{
+  --skin:#60a5fa; --skin-light:#bfdbfe; --accent:#22c55e; --accent-light:#86efac; --suit:#64748b; --suit-shadow:#334155; --glow:#60a5fa; --glow-rgb:96,165,250;
+}
+.player.species-cyber::after{
+  border-radius: 10px;
+  background:
+    
+    linear-gradient(180deg, #94a3b8 0 0) 40% 4%/2% 18% no-repeat,
+    linear-gradient(180deg, #94a3b8 0 0) 60% 4%/2% 18% no-repeat,
+    
+    radial-gradient(82% 48% at 50% 20%, var(--skin) 40%, var(--skin-light) 41% 60%, transparent 61%),
+    
+    linear-gradient( 90deg, rgba(14,165,233,.0) 0%, rgba(14,165,233,.5) 50%, rgba(14,165,233,.0) 100%) 50% 28%/54% 10% no-repeat,
+    
+    radial-gradient(10% 8% at 44% 26%, #0b1220 65%, transparent 66%),
+    radial-gradient(10% 8% at 56% 26%, #0b1220 65%, transparent 66%),
+    
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 66%/52% 46% no-repeat,
+    
+    radial-gradient(26% 12% at 24% 64%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(26% 12% at 76% 64%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    
+    radial-gradient(26% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(26% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+}
+
+.player.species-ancient{
+  --skin:#f59e0b; --skin-light:#fde68a; --accent:#8b5cf6; --accent-light:#c4b5fd; --suit:#b45309; --suit-shadow:#92400e; --glow:#f59e0b; --glow-rgb:245,158,11;
+}
+.player.species-ancient::after{
+  border-radius: 12px 12px 18px 18px;
+  background:
+    
+    radial-gradient(30% 16% at 38% 6%, #eab308 50%, transparent 51%),
+    radial-gradient(30% 16% at 62% 6%, #eab308 50%, transparent 51%),
+    
+    radial-gradient(84% 50% at 50% 18%, var(--skin) 42%, var(--skin-light) 43% 60%, transparent 61%),
+    
+    linear-gradient(#0f172a 0 0) 42% 28%/10% 3% no-repeat,
+    linear-gradient(#0f172a 0 0) 58% 28%/10% 3% no-repeat,
+    
+    radial-gradient(40% 8% at 50% 40%, #0f172a 50%, transparent 51%),
+    
+    radial-gradient(30% 20% at 50% 64%, var(--accent) 60%, transparent 61%),
+    
+    linear-gradient(180deg, var(--suit) 0%, var(--suit) 70%, var(--suit-shadow) 100%) 50% 70%/52% 46% no-repeat,
+    
+    radial-gradient(26% 12% at 24% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    radial-gradient(26% 12% at 76% 66%, var(--skin) 60%, var(--skin-light) 90%, transparent 91%),
+    
+    radial-gradient(26% 14% at 36% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%),
+    radial-gradient(26% 14% at 64% 96%, var(--accent) 62%, var(--accent-light) 90%, transparent 91%);
+}

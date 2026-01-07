@@ -1,0 +1,79 @@
+/* Grid, cells, floors, walls, blocks */
+.game-wrap{ display:flex; gap: var(--gap); align-items:flex-start; flex-wrap: wrap; justify-content:center; }
+.grid{
+  display:grid; grid-template-columns: repeat(var(--cols), var(--tile)); grid-template-rows: repeat(var(--rows), var(--tile)); gap:0;
+  position:relative;
+  background:
+    radial-gradient(120% 90% at 20% 10%, rgba(6,8,20,0.0), rgba(6,8,20,0.65)),
+    radial-gradient(120% 90% at 80% 80%, rgba(14,23,50,0.0), rgba(14,23,50,0.55));
+  box-shadow: 0 0 0 1px rgba(30,58,138,0.25) inset, 0 8px 28px rgba(0,0,0,0.45);
+}
+.cell{ width:var(--tile); height:var(--tile); display:flex; align-items:center; justify-content:center; position:relative; }
+.floor{
+  background:
+    radial-gradient(60% 60% at 70% 30%, rgba(255,255,255,0.06) 0 2px, transparent 3px) 8px 10px/ calc(var(--tile)/2) calc(var(--tile)/2) repeat,
+    radial-gradient(60% 60% at 20% 70%, rgba(255,255,255,0.05) 0 2px, transparent 3px) 2px 20px/ calc(var(--tile)/1.8) calc(var(--tile)/1.8) repeat,
+    radial-gradient(120% 120% at 50% 50%, #0b0f17, #05070f 60%);
+}
+.wall{
+  background:
+    linear-gradient(180deg, rgba(59,130,246,0.35), rgba(59,130,246,0.15)) 50% 0/ 100% 100% no-repeat,
+    linear-gradient(90deg, transparent 0 44%, rgba(99,102,241,0.55) 45% 55%, transparent 56% 100%) 50% 0/100% 100% no-repeat,
+    repeating-linear-gradient(90deg, rgba(255,255,255,0.05) 0 2px, rgba(255,255,255,0.02) 2px 6px, rgba(0,0,0,0.12) 6px 8px) 0 0/100% 100% no-repeat,
+    linear-gradient(90deg, rgba(12,18,34,0.95) 0 0) 0 0/100% 100% no-repeat;
+  box-shadow:
+    0 0 12px rgba(56,189,248,0.25),
+    inset 0 0 10px rgba(14,165,233,0.25),
+    inset 0 2px 0 rgba(255,255,255,0.05);
+  border: 1px solid rgba(56,189,248,0.25);
+  position: relative;
+  clip-path: polygon(12% 0%, 88% 0%, 100% 12%, 100% 88%, 88% 100%, 12% 100%, 0% 88%, 0% 12%);
+  box-shadow: 0 6px 6px rgba(0,0,0,0.35);
+}
+.wall::before{
+  content:""; position:absolute; inset:0; pointer-events:none; border-radius:6px;
+  background:
+    linear-gradient( to bottom, rgba(255,255,255,0.06), rgba(255,255,255,0.0) 20%) top/100% 20% no-repeat,
+    linear-gradient( to top, rgba(0,0,0,0.2), rgba(0,0,0,0.0) 40%) bottom/100% 30% no-repeat;
+  mix-blend-mode: overlay;
+  opacity: 0.6;
+}
+.wall::after{
+  content:""; position:absolute; inset:12%; border-radius:6px;
+  background: linear-gradient(180deg, rgba(99,102,241,0.3), rgba(14,165,233,0.2));
+  opacity: 0.1; pointer-events:none;
+}
+.block{
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.10), rgba(255,255,255,0.00) 35%) 0 0/100% 100% no-repeat,
+    conic-gradient(from 20deg, #3b3b46, #515164, #3f3f52, #2e2e3a, #3b3b46) 50% 50%/ 120% 120% no-repeat,
+    linear-gradient(180deg, #3b4157, #2b3147);
+  border: 1px solid rgba(0,0,0,0.45);
+  box-shadow:
+    inset 0 -8px 14px rgba(0,0,0,0.50),
+    inset 0 2px 6px rgba(255,255,255,0.06),
+    0 6px 12px rgba(0,0,0,0.35);
+  position: relative;
+  clip-path: polygon(10% 8%, 30% 2%, 56% 6%, 82% 14%, 94% 30%, 92% 52%, 80% 78%, 54% 92%, 30% 90%, 10% 72%, 4% 50%, 8% 28%);
+  box-shadow: 0 8px 7px rgba(0,0,0,0.35);
+}
+.block::before{
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:
+    radial-gradient(circle at 30% 30%, rgba(0,0,0,0.2) 0 30%, transparent 31%),
+    radial-gradient(circle at 68% 46%, rgba(0,0,0,0.15) 0 22%, transparent 23%);
+  opacity:.6;
+}
+.block::after{
+  content:""; position:absolute; inset:0; pointer-events:none; border-radius: 2px;
+  background: radial-gradient(60% 24% at 50% 100%, rgba(0,0,0,0.3), transparent 75%);
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+}
+@keyframes energy-flow{ from{ opacity:.18; transform: scale(0.985); } to{ opacity:.30; transform: scale(1.02); } }
+@keyframes energy-scan{ to{ background-position: 0, 0 200%; } }
+.grid .cell.wall:nth-of-type(4n){ }
+.grid .cell.wall:nth-of-type(6n){ }
+.grid .cell.block:nth-of-type(3n){ }
+.grid .cell.block:nth-of-type(5n){ }
+@keyframes stars-twinkle{ from{ filter: brightness(1) saturate(1); } to{ filter: brightness(1.15) saturate(1.05); } }

@@ -1,0 +1,30 @@
+﻿/* Power-up pickups */
+.powerup{ position:absolute; z-index:6; pointer-events:none; }
+.powerup .icon{
+  position:absolute; inset:0; margin:auto; width: calc(var(--tile) * 0.56); height: calc(var(--tile) * 0.56);
+  left: calc((var(--tile) - (var(--tile) * 0.56)) / 2);
+  top: calc((var(--tile) - (var(--tile) * 0.56)) / 2);
+  border-radius: 10px;
+  box-shadow: 0 4px 10px rgba(0,0,0,.35), inset 0 2px 4px rgba(255,255,255,0.06);
+}
+.powerup.kind-bombs .icon{
+  background:
+    radial-gradient(60% 60% at 38% 36%, rgba(255,255,255,0.35), transparent 60%),
+    radial-gradient(120% 120% at 50% 60%, #0b1220, #0b1220 60%);
+  border:2px solid #1e40af;
+  box-shadow: 0 0 10px rgba(59,130,246,0.35), inset 0 2px 4px rgba(255,255,255,0.06);
+}
+.powerup.kind-range .icon{
+  background:
+    radial-gradient(60% 60% at 50% 50%, rgba(255,255,255,0.22), transparent 60%),
+    radial-gradient(120% 120% at 50% 60%, #7c2d12, #b45309 60%);
+  border:2px solid #f59e0b;
+  box-shadow: 0 0 10px rgba(245,158,11,0.35), inset 0 2px 4px rgba(255,255,255,0.06);
+}
+.powerup.kind-speed .icon{
+  background:
+    linear-gradient(135deg, rgba(255,255,255,0.25) 0 20%, transparent 21% 100%),
+    radial-gradient(120% 120% at 50% 60%, #065f46, #10b981 60%);
+  border:2px solid #10b981;
+  box-shadow: 0 0 10px rgba(16,185,129,0.35), inset 0 2px 4px rgba(255,255,255,0.06);
+}

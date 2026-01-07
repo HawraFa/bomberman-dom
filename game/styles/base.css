@@ -1,0 +1,26 @@
+/* Base styles: variables, resets, layout */
+:root{
+  --bg:#0c0f14; --fg:#e5e7eb; --accent:#22c55e; --danger:#ef4444; --muted:#94a3b8;
+  --tile: 40px;
+  --cardPad: clamp(8px, 2vw, 20px);
+  --gap: 16px;
+  --hudW: 300px;
+}
+html{
+  -webkit-text-size-adjust: 100%;
+  -ms-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+*{ box-sizing: border-box; }
+html, body{ height:100%; overflow:hidden; }
+body{ margin:0; font-family: system-ui, Segoe UI, Roboto, Arial, sans-serif; background: var(--bg); color:var(--fg); }
+#live-bg{ position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+#app{ position: relative; z-index: 1; min-height:100vh; display:flex; align-items:center; justify-content:center; padding: var(--cardPad); }
+.card{ background:#111827; border:1px solid #1f2937; border-radius:10px; padding:20px; width: min(100%, 1280px); box-shadow: 0 10px 30px rgba(0,0,0,0.35); }
+.row{ display:flex; gap:16px; align-items:center; }
+.col{ display:flex; flex-direction:column; gap:10px; }
+input, button{ font-size:16px; padding:10px 14px; border-radius:8px; border:1px solid #374151; background:#0b1220; color:var(--fg); }
+button.primary{ background: var(--accent); color:#072414; border-color: #16a34a; cursor:pointer; }
+button.danger{ background: var(--danger); color:#2b0b0b; border-color:#b91c1c; cursor:pointer; }
+button:disabled{ opacity:.6; cursor:not-allowed; }
+.small{ color: var(--muted); font-size: 12px; }

@@ -18,11 +18,39 @@ A Bomberman-like DOM-only game using a custom mini framework (virtual DOM, route
   - `index.js` — `h()`, renderer, router, store, bus
   - `README.md` — Framework docs and examples
 - `game/` — Client code
-  - `styles.css` — UI and grid styles
+  - `app.js` — App bootstrap
+  - `components.js` — Component exports
+  - `styles.css` — Style imports
   - `utils.js` — RNG, grid generator, keyboard, FPS meter
-  - `components.js` — UI components (HUD, Grid, Chat, etc.)
   - `gameLogic.js` — Client constants and helpers
-  - `app.js` — Routing, WebSocket client, RAF loop, rendering
+  - `app/` — App modules
+    - `init.js` — App initialization
+    - `websocket.js` — WebSocket connection and message handling
+    - `gameHandlers.js` — Game action handlers
+    - `views.js` — View components
+    - `gameOverlay.js` — Game over overlay handler
+    - `inputLoop.js` — Input loop and keyboard handling
+    - `router.js` — Router setup
+    - `renderer.js` — Render scheduling
+  - `components/` — UI component modules
+    - `formComponents.js` — Form components
+    - `uiComponents.js` — UI components
+    - `gameComponents.js` — Game grid components
+    - `overlayComponents.js` — Overlay components
+    - `gridUtils.js` — Grid utilities
+  - `styles/` — CSS modules
+    - `base.css` — Variables, resets, layout
+    - `lobby.css` — Lobby and chat
+    - `grid.css` — Grid, cells, floors, walls, blocks
+    - `player.css` — Player sprites and variations
+    - `bomb.css` — Bomb styling and animations
+    - `flame.css` — Flame effects
+    - `powerup.css` — Power-up pickups
+    - `labels.css` — Player name labels
+    - `hud.css` — HUD, badges, rankings
+    - `overlays.css` — Game overlays and toasts
+    - `optimizations.css` — Paint optimization
+    - `responsive.css` — Responsive tile sizing
 - `server/` — Node.js server
   - `server.js` — Static hosting + WebSocket lobby/chat/game
 - `package.json` — Dependencies and scripts
@@ -66,5 +94,5 @@ Open multiple browser windows (or private windows) to simulate multiple players.
 ## Done By 
 - Maryam Ali 
 - Hawra fadhel
-- Khaireya
-- 
+- Khaireya Hussain
+- Alya Hasan

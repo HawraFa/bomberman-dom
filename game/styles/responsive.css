@@ -1,0 +1,12 @@
+/* Responsive tile sizing */
+@media (max-width: 1600px){
+  :root{ --tile: calc(min((100vw - (var(--cardPad)*2) - var(--hudW) - var(--gap)) / 13, (100vh - (var(--cardPad)*2) - 180px) / 11)); }
+}
+@media (max-width: 980px){
+  /* On smaller devices, HUD wraps under grid; give grid more width */
+  :root{ --tile: calc(min((100vw - (var(--cardPad)*2)) / 13, (100vh - (var(--cardPad)*2) - 260px) / 11)); }
+}
+@media (max-width: 420px){
+  /* Keep tiles readable but prevent overflow */
+  :root{ --tile: calc(min((100vw - (var(--cardPad)*2)) / 13, (100vh - (var(--cardPad)*2) - 300px) / 11)); }
+}

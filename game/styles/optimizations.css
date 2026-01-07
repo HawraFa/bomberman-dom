@@ -1,0 +1,37 @@
+/* Paint optimization and containment */
+.game-wrap{
+  contain: layout style paint;
+}
+.grid{
+  contain: layout style paint;
+  transform: translateZ(0);
+  will-change: transform;
+}
+.cell{
+  contain: layout style paint;
+}
+.player{
+  transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+}
+.flame,
+.bomb,
+.powerup,
+.name {
+  contain: layout style paint;
+  transform: translateZ(0);
+}
+.card{
+  contain: layout style paint;
+}
+#app{
+  contain: layout style paint;
+}
+.hud,
+.chat-log,
+.paused-content,
+.game-over-content {
+  contain: layout style paint;
+}
+

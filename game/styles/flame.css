@@ -1,0 +1,19 @@
+/* Flame effects */
+.flame{
+  position:absolute;
+  z-index:8;
+  pointer-events:none;
+  width:calc(var(--tile) * 0.6);
+  height:calc(var(--tile) * 0.6);
+  left:calc(var(--tile) * 0.2);
+  top:calc(var(--tile) * 0.2);
+  background: radial-gradient(circle at 50% 30%,
+    #fff6d1 0%,
+    #ffd166 20%,
+    #fb923c 45%,
+    #ef4444 70%
+  );
+  border-radius: 50%;
+  box-shadow: 0 0 15px rgba(255,125,40,0.5);
+  opacity: 0.95;
+}
