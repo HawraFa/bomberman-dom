@@ -1,11 +1,10 @@
 // Router setup
 import { createRouter } from '../mf.js';
 
-export function setupRouter(audio, gameOverState) {
+export function setupRouter(store, audio, gameOverState) {
 
   const routesObject = {
     '/': null,
-    '/lobby': null,
     '/game': null,
     '*': null
   };
@@ -26,6 +25,12 @@ export function setupRouter(audio, gameOverState) {
       const orphaned1 = document.querySelector('.game-over-overlay');
       if (orphaned1) orphaned1.remove();
     } else if (route==='/lobby'){
+      const nick = store.getState().nick;
+      if (!nick || !nick.trim()) {
+        alert('You must enter a nickname to join the lobby.');
+        router.navigate('/');
+        return;
+      }
       if (audio.isEnabled()) audio.musicStop();
       gameOverState.state = null;
       gameOverState.handled = false;

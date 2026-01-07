@@ -53,8 +53,7 @@ for (let i = 0; i < playersLen; i++) {
     const b = bombs[i];
     overlays.push(h('div', {
       class:'bomb',
-      style:`transform:translate(calc(var(--tile) * ${b.c}), calc(var(--tile) * ${b.r}));width:var(--tile);height:var(--tile)`
-    },
+      style:`transform:translate(calc(var(--tile) * ${b.c}), calc(var(--tile) * ${b.r}));width:var(--tile);height:var(--tile)`    },
       h('div', { class:'wrap' },
         h('div', { class:'body' }),
         h('div', { class:'cap' }),

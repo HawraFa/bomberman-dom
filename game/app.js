@@ -10,7 +10,7 @@ import { createRenderScheduler, setupRenderSubscriptions } from './app/renderer.
 
 const { render, store, audio, keyboard, fpsm, gameOverState } = initApp();
 
-const router = setupRouter(audio, gameOverState);
+const router = setupRouter(store, audio, gameOverState);
 
 let gameHandlers;
 let lobbyHandlers;
@@ -32,7 +32,9 @@ const views = createViews(store, router, wsConnect, gameHandlers, lobbyHandlers)
 router.routes['/'] = views.Home;
 router.routes['/lobby'] = views.Lobby;
 router.routes['/game'] = views.Game;
-router.routes['*'] = views.Home;
+router.routes['/error'] = views.ErrorPage;
+router.routes['/internal-error'] = views.InternalError;
+router.routes['*'] = () => views.NotFound({ path: router.current() });
 
 function App(){
   const route = router.current();
@@ -45,5 +47,16 @@ setupRenderSubscriptions(store, router, scheduleRender);
 
 const inputLoop = createInputLoop(store, keyboard, fpsm, send);
 inputLoop.start();
+
+// Global error handling
+window.addEventListener('error', (event) => {
+  console.error('Unhandled error:', event.error);
+  router.navigate('/error');
+});
+
+window.addEventListener('unhandledrejection', (event) => {
+  console.error('Unhandled promise rejection:', event.reason);
+  router.navigate('/error');
+});
 
 setupAutoConnect(store, wsConnect);

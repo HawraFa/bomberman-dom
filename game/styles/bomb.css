@@ -1,11 +1,12 @@
 /* Bomb styling and animations */
 .bomb{
   position:absolute; z-index:9; width: var(--tile); height: var(--tile);
-  
-  --bomb-base: #0b1220;            
-  --bomb-primary: #0ea5e9;         
-  --bomb-rim: #36a1d7;             
-  --bomb-metal: #9ca3af;           
+  animation: bomb-drop 0.3s ease-out;
+
+  --bomb-base: #0b1220;
+  --bomb-primary: #0ea5e9;
+  --bomb-rim: #36a1d7;
+  --bomb-metal: #9ca3af;
 }
 .bomb .wrap{
   position:absolute;

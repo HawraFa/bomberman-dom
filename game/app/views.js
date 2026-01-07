@@ -1,6 +1,9 @@
 // View components
 import { h } from '../mf.js';
 import { TextInput, Button, Chat, HUD, Grid, LeaveConfirmOverlay } from '../components.js';
+import { NotFound } from '../../../mini-framework/todomvc/components/NotFound.js';
+import { ErrorPage } from '../../../mini-framework/todomvc/components/ErrorPage.js';
+import { InternalError } from '../../../mini-framework/todomvc/components/InternalError.js';
 
 export function createViews(store, router, wsConnect, gameHandlers, lobbyHandlers) {
   function Home(){
@@ -99,5 +102,5 @@ export function createViews(store, router, wsConnect, gameHandlers, lobbyHandler
     );
   }
 
-  return { Home, Lobby, Game };
+  return { Home, Lobby, Game, NotFound, ErrorPage, InternalError };
 }

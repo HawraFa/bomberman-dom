@@ -20,7 +20,16 @@ export function createWebSocketHandler(store, audio, router, gameOverState, show
     if (existingSid) url.searchParams.set('sid', existingSid);
     const ws = new WebSocket(url.toString());
 
+    // Timeout for connection failure (assume server error if not connected quickly)
+    const connectTimeout = setTimeout(() => {
+      if (ws.readyState === 0) { // CONNECTING
+        ws.close();
+        router.navigate('/500');
+      }
+    }, 5000);
+
     ws.onopen = ()=>{
+      clearTimeout(connectTimeout);
       if (reconnectTimer){ clearTimeout(reconnectTimer); reconnectTimer=null; }
       retryDelay = 300;
       store.setState({ connected:true, ws });
